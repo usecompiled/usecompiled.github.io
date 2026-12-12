@@ -576,8 +576,6 @@
 
 <footer>
   <span class="row">数据来源：直播吧 NBA 资讯 · 腾讯体育马刺赛程与回放（matchUnion / matchVideoAll）</span>
-  <span class="row" id="footNote">新闻与比赛已增量存入本地数据库，历史记录不会因数据源窗口关闭而丢失。</span>
-  <span class="row" id="footData">数据文件：data.js（与本页面同目录，双击打开即可加载，无需服务器；由 start.bat / build_site.py 刷新）。</span>
 </footer>
 
 <script src="data.js"></script>
@@ -1541,11 +1539,6 @@
         (dbInfo.news_last ? '\n最新新闻：' + dbInfo.news_last : '') +
         '\n双击 start.bat 或运行 build_site.py 可增量刷新（刷新后重写同目录下的 data.js）';
     }
-    if (dbInfo.path) {
-      document.getElementById('footNote').textContent =
-        '数据库：' + dbInfo.path + '（新闻以 url 唯一、比赛以 mid 唯一，增量 upsert 不会覆盖历史）。';
-    }
-
     var sel = document.getElementById('seasonSelect');
     if (!seasons.length) {
       sel.innerHTML = '<option>暂无数据</option>';
