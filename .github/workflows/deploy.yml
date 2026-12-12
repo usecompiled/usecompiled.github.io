@@ -104,12 +104,15 @@ jobs:
           npm ci
           npx astro build
           mkdir -p dist/site
-          cp site/index.html site/data.js dist/site/
+          cp site/index.html site/data.js site/archive.js dist/site/
           test -s dist/index.html
           test -s dist/site/index.html
           test -s dist/site/data.js
+          test -s dist/site/archive.js
           grep -q '重新开始' dist/index.html
+          grep -q 'prefers-color-scheme: dark' dist/index.html
           grep -q 'referrerpolicy="no-referrer"' dist/site/index.html
+          grep -q 'prefers-color-scheme: dark' dist/site/index.html
 
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v4
