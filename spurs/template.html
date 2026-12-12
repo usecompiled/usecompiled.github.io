@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>马刺新闻雷达 - Spurs News Radar</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --card: #151a23;
+    --card2: #1a212c;
+    --border: #242e3c;
+    --text: #e6e8ee;
+    --muted: #8b93a3;
+    --accent: #c4ced4;
+    --highlight: #f5f7fa;
+    --win: #4cd07d;
+    --lose: #f26d6d;
+    --pending: #7ea6ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    min-height: 100vh;
+  }
+  /* ---------- 顶部工具栏：一行放赛事类型筛选 + 日期控件，第二行小字辅助 ---------- */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(11, 14, 20, 0.95);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+  }
+  .tb-main {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 16px; flex-wrap: wrap;
+  }
+  .brand {
+    font-size: 15px; font-weight: 700; letter-spacing: .4px;
+    display: flex; align-items: center; gap: 7px;
+    flex: 0 0 auto; white-space: nowrap;
+  }
+  .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .brand .sub { display: none; }
+  .tb-spacer { flex: 1 1 auto; min-width: 4px; }
+  .tb-right { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .tb-right button {
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 4px 9px; font-size: 12.5px; cursor: pointer;
+    transition: background .15s; text-decoration: none;
+    font-family: inherit; line-height: 1.5;
+  }
+  .tb-right button:hover { background: var(--card2); }
+  .tb-right button.on { background: #1f3a5f; border-color: #2f5b8f; color: #a8ccf5; }
+  #btnPrev, #btnNext { min-width: 26px; text-align: center; padding: 4px 6px; }
+
+  /* 赛事类型筛选：紧凑胶囊，与日期控件同排 */
+  .chips { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; flex-wrap: nowrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 9px; border-radius: 999px; font-size: 12px; line-height: 1.5;
+    border: 1px solid var(--border); background: #111722; color: var(--muted);
+    cursor: pointer; font-family: inherit; transition: all .15s; white-space: nowrap;
+  }
+  .chip:hover { border-color: #33445c; color: #c3ccdb; }
+  .chip em { font-style: normal; font-size: 10.5px; opacity: .75; }
+  .chip.on { border-color: #2f5b8f; background: #16233a; color: #cfe4ff; }
+  .chip.on em { opacity: .95; color: #9ec7f5; }
+  #btnFilter {
+    display: none; align-items: center; gap: 5px;
+    background: var(--card); color: #c3ccdb; border: 1px solid var(--border);
+    border-radius: 7px; padding: 3px 9px; font-size: 12px;
+    cursor: pointer; font-family: inherit; line-height: 1.6;
+  }
+  #btnFilter .caret { font-size: 9px; opacity: .7; }
+  #btnFilter.on { border-color: #2f5b8f; background: #16233a; color: #cfe4ff; }
+
+  /* 第二行：数据快照时间（显著） + 赛季统计（小字辅助） + 赛季选择 */
+  .tb-sub {
+    display: flex; align-items: center; gap: 10px;
+    padding: 2px 16px 6px; font-size: 11.5px; color: var(--muted);
+    flex-wrap: wrap; line-height: 1.7;
+  }
+  .snap { display: inline-flex; align-items: center; gap: 5px; color: #b3bccb; white-space: nowrap; }
+  .snap .dot2 { width: 6px; height: 6px; border-radius: 50%; background: var(--win); display: inline-block; }
+  .snap b { color: #eef1f6; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .snap .age { color: #6f7a8c; }
+  .tb-sub .sep2 { color: #39414f; }
+  .statline {
+    font-size: 11.5px; color: #7b8496; line-height: 1.7;
+    flex: 1 1 200px; min-width: 0;
+  }
+  .statline b { color: #cfd7e3; font-weight: 600; }
+  .statline .w { color: var(--win); }
+  .statline .l { color: var(--lose); }
+  #seasonSelect {
+    background: #111722; color: #a9b4c6; border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px 6px; font-size: 11.5px;
+    font-family: inherit; color-scheme: dark; cursor: pointer;
+    flex: 0 0 auto;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 12px 18px 44px; }
+
+  /* ---------- 右上角日期选择（日期框 + 月历浮层） ---------- */
+  .date-wrap { position: relative; display: inline-flex; }
+  .date-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 4px 10px; font-size: 12.5px; cursor: pointer;
+    font-family: inherit; font-variant-numeric: tabular-nums;
+    transition: background .15s, border-color .15s; line-height: 1.5;
+  }
+  .date-btn:hover { background: var(--card2); }
+  .date-btn.open { border-color: #2f5b8f; background: #16233a; color: #cfe4ff; }
+  .date-btn .caret { font-size: 10px; opacity: .75; }
+  .date-pop {
+    position: absolute; top: calc(100% + 8px); right: 0; z-index: 45;
+    width: 272px; background: #10151d;
+    border: 1px solid #2b3546; border-radius: 12px;
+    padding: 12px 13px 10px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .55);
+  }
+  .dp-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; color: #c3ccdb; margin-bottom: 8px;
+  }
+  .dp-head span { font-weight: 600; letter-spacing: .5px; }
+  .dp-head button {
+    background: #111722; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 6px; width: 26px; height: 24px; cursor: pointer; font-family: inherit;
+    font-size: 13px; line-height: 1;
+  }
+  .dp-head button:hover { color: var(--text); background: var(--card2); }
+  .dp-week, .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .dp-week span { text-align: center; font-size: 11px; color: #5d6675; padding-bottom: 4px; }
+  .dp-day {
+    position: relative; min-height: 38px; border-radius: 7px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 12px; border: 1px solid transparent; background: transparent;
+    font-family: inherit; padding: 0;
+  }
+  .dp-day.nogame { color: #7b8697; cursor: pointer; }
+  .dp-day.nogame:hover { background: #161d28; border-color: #2a3648; color: #c9cfda; }
+  .dp-day.has {
+    color: #e6e8ee; background: #141d2b; border-color: #2b4a6f; cursor: pointer;
+  }
+  .dp-day.has:hover { background: #1a2739; border-color: #3b6b9f; }
+  .dp-day.today { box-shadow: inset 0 0 0 1px #33445c; }
+  .dp-day.sel { outline: 1px solid #f5f7fa; outline-offset: -1px; background: #1d2837; }
+  .dp-day .cc { font-size: 9.5px; color: #9ec7f5; margin-top: 1px; line-height: 1; }
+  .dp-tip { font-size: 11px; color: #4d5566; margin-top: 9px; line-height: 1.6; }
+
+  /* ---------- 比赛卡：内容区最上方，紧凑版，赛事类型只在右上角做小角标 ---------- */
+  .match-card {
+    position: relative;
+    background: linear-gradient(135deg, #1a212c 0%, #12161f 100%);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 18px 10px; margin: 0 0 14px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .match-empty {
+    background: var(--card); border: 1px dashed var(--border); border-radius: 12px;
+    padding: 22px; text-align: center; color: var(--muted); margin-bottom: 14px;
+    font-size: 13px; line-height: 1.9;
+  }
+  .match-empty .mini { color: var(--pending); }
+  /* 赛事类型角标：绝对定位在右上角，不占行、不撑高卡片 */
+  .mc-tags {
+    position: absolute; top: 7px; right: 10px;
+    display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end;
+    max-width: 55%; pointer-events: none;
+  }
+  .tag {
+    font-size: 10px; line-height: 1.4; padding: 0 6px; border-radius: 5px;
+    border: 1px solid #2f3a4b; color: #8b96a8; background: rgba(18,24,33,.9);
+    pointer-events: auto;
+  }
+  .tag.cup { border-color: #6c4526; background: #2a1f14; color: #e0a86a; }
+  .tag.po { border-color: #3b3a6b; background: #1c1c30; color: #a8a8f0; }
+  .mc-team { display: flex; align-items: center; gap: 10px; min-width: 150px; }
+  .mc-team img { width: 36px; height: 36px; object-fit: contain; }
+  .mc-team .name { font-size: 16px; font-weight: 600; line-height: 1.3; }
+  .mc-center { text-align: center; flex: 1; min-width: 140px; }
+  .mc-vs { font-size: 12px; color: var(--muted); letter-spacing: .5px; margin-bottom: 2px; }
+  .mc-score { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .mc-status { font-size: 12.5px; color: var(--pending); margin-top: 2px; }
+  .mc-status.done { color: var(--muted); }
+  .mc-time { font-size: 11.5px; color: var(--muted); }
+
+  .mc-links {
+    display: flex; align-items: center; justify-content: center;
+    gap: 8px; flex-wrap: wrap; margin-top: 9px;
+    padding-top: 9px; border-top: 1px dashed #263041;
+  }
+  .vid-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12.5px; line-height: 1;
+    padding: 6px 12px; border-radius: 999px; text-decoration: none;
+    border: 1px solid #2b4a6f; background: #16233a; color: #9ec7f5;
+    transition: background .15s, border-color .15s, color .15s;
+    white-space: nowrap;
+  }
+  .vid-btn:hover { background: #1c2f4d; border-color: #3b6b9f; color: #cfe4ff; }
+  .vid-btn.hl { border-color: #3a4a2f; background: #1b2416; color: #a8d48a; }
+  .vid-btn.hl:hover { background: #24301c; border-color: #54703b; color: #c8ecab; }
+  .vid-btn .ico { font-size: 10px; opacity: .9; }
+  .vid-btn .pay {
+    font-size: 10px; padding: 2px 5px; border-radius: 4px;
+    background: #4a2f1a; color: #e0a86a; border: 1px solid #6c4526;
+  }
+  .mc-nolink { font-size: 12px; color: #5a6375; }
+
+  /* ---------- 对阵路线图 ---------- */
+  .br-summary {
+    background: #141d2b; border: 1px solid #2b4a6f; border-radius: 10px;
+    padding: 10px 14px; font-size: 13px; color: #cfe4ff; margin-bottom: 10px;
+    line-height: 1.6;
+  }
+  .bracket { display: flex; flex-direction: column; gap: 10px; }
+  .br-round {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 13px 16px; position: relative;
+  }
+  .br-round::before {
+    content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px;
+    border-radius: 2px; background: #2b4a6f;
+  }
+  .br-round.final::before { background: #8a6a2f; }
+  .br-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 6px;
+  }
+  .br-round-name { font-size: 14px; font-weight: 600; }
+  .br-score { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .br-score.win { color: var(--win); }
+  .br-score.lose { color: var(--lose); }
+  .br-score.pending { color: var(--pending); }
+  .br-opp { font-size: 12.5px; color: var(--muted); margin-bottom: 9px; }
+  .br-games { display: flex; gap: 6px; flex-wrap: wrap; }
+  .gm {
+    font-size: 11.5px; padding: 4px 8px; border-radius: 6px;
+    border: 1px solid var(--border); background: #111722; color: #8b93a3;
+    white-space: nowrap;
+  }
+  .gm.win { border-color: #2b5a3c; background: #101c15; color: #8ee0aa; }
+  .gm.lose { border-color: #5a2b2b; background: #1c1213; color: #f0a0a0; }
+  .bracket-empty {
+    background: var(--card); border: 1px dashed var(--border); border-radius: 12px;
+    padding: 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.9;
+  }
+
+  .section-title {
+    font-size: 14px; font-weight: 600; color: var(--muted);
+    margin: 24px 0 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .section-title::before { content: ""; width: 4px; height: 14px; background: var(--accent); border-radius: 2px; }
+  .section-title .sub2 { font-size: 11.5px; color: #5d6675; font-weight: 400; }
+
+  .news-filter-label { display: block; font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+  .news-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .news-filters input { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 13px; outline: none; }
+  .news-filters input:focus { border-color: var(--highlight); box-shadow: 0 0 0 2px rgba(100,160,255,.15); }
+  .news-filter-actions { display: flex; justify-content: space-between; align-items: center; min-height: 24px; margin: -3px 0 8px; }
+  #newsSearchCount { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  #clearNewsFilters { border: 0; background: transparent; color: var(--highlight); cursor: pointer; font: inherit; font-size: 11px; padding: 3px 5px; }
+  #clearNewsFilters:hover { text-decoration: underline; }
+  .snap.fresh { color: #8bd6a5; } .snap.stale { color: #e5c474; } .snap.old { color: #ef9a8e; }
+  .snap .fresh-state { font-weight: 600; margin-left: 5px; }
+  .news-item {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 13px 16px; margin-bottom: 10px; transition: background .15s;
+  }
+  .news-item:hover { background: var(--card2); }
+  .news-item a {
+    color: var(--text); text-decoration: none; font-size: 15px; line-height: 1.5;
+    display: block;
+  }
+  .news-item a:hover { color: var(--highlight); }
+  .news-meta { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .news-meta .file { opacity: .55; font-size: 11px; }
+  .news-empty {
+    background: var(--card); border: 1px dashed var(--border); border-radius: 10px;
+    padding: 32px 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.9;
+  }
+  /* ---------- 新闻栏 + 右栏伤病提醒：仅这一行并排，伤病面板高度随内容结束 ---------- */
+  [hidden] { display: none !important; }
+  .news-layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) 286px;
+    gap: 18px; align-items: start;
+  }
+  .col-news { min-width: 0; }
+  /* 不加 position:sticky：滚动时不跟随，内容结束即结束 */
+  .col-side { align-self: start; min-width: 0; }
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 13px 14px 14px;
+  }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .panel-title { font-size: 13.5px; font-weight: 600; }
+  .panel-src { font-size: 11px; color: #5d6675; }
+  .panel-note { font-size: 11.5px; color: var(--muted); line-height: 1.7; margin-top: 6px; }
+  .panel-note.warn { color: #d8b06a; }
+  .inj-timeline { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+  .inj-timeline > summary { cursor: pointer; color: var(--highlight); font-size: 12px; }
+  .inj-timeline-row { font-size: 11px; color: var(--muted); line-height: 1.65; margin-top: 5px; }
+  .inj-timeline-source { color: #788396; }
+  /* 说明/时效默认折叠，点击才展开；summary 只占一行小字 */
+  .panel-det { margin-top: 9px; }
+  .panel-det > summary {
+    list-style: none; cursor: pointer; user-select: none;
+    font-size: 11px; color: #5d6675; padding: 3px 0;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .panel-det > summary::-webkit-details-marker { display: none; }
+  .panel-det > summary::before { content: '▸'; font-size: 9px; }
+  .panel-det[open] > summary::before { content: '▾'; }
+  .panel-det > summary:hover { color: #8b96a8; }
+  .panel-det .panel-note { margin-top: 5px; padding-top: 6px; border-top: 1px dashed #263041; }
+  .inj-match {
+    font-size: 12px; font-weight: 600; color: #cfe4ff; margin: 11px 0 7px;
+    padding-top: 9px; border-top: 1px solid var(--border);
+  }
+  .inj-team { margin-bottom: 9px; }
+  .inj-team-name {
+    font-size: 12px; font-weight: 600; display: flex; justify-content: space-between;
+    gap: 6px; margin-bottom: 4px;
+  }
+  .inj-team-name .cnt { font-weight: 400; color: var(--muted); font-size: 10.5px; }
+  .inj-item { font-size: 11.5px; line-height: 1.5; padding: 4px 0; }
+  .inj-player { color: var(--text); }
+  .inj-tag {
+    display: inline-block; font-size: 10px; padding: 0 5px; border-radius: 4px;
+    margin-left: 5px; background: #241a1a; color: #f0a0a0; border: 1px solid #5a2b2b;
+    white-space: nowrap;
+  }
+  .inj-tag.dtd { background: #241f13; color: #e2c07a; border-color: #5a4a2b; }
+  .inj-desc { color: var(--muted); }
+  .inj-desc .ret { color: #6f7a8d; }
+  .inj-desc .inj-since { color: #7c8598; }
+  .inj-empty { font-size: 11.5px; color: var(--muted); line-height: 1.8; margin-top: 8px; }
+  .inj-empty .inj-fold { display: block; color: #6a7383; }
+  .inj-empty a { color: var(--highlight); }
+
+  /* ---------- 新闻三段分栏 ---------- */
+  .news-group, .news-flat { margin-bottom: 16px; }
+  .ng-window {
+    font-size: 11.5px; color: #7b8494; background: rgba(255,255,255,.02);
+    border: 1px dashed var(--border); border-radius: 8px;
+    padding: 7px 10px; margin-bottom: 12px; line-height: 1.7;
+  }
+  .ng-head {
+    display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+    margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border);
+  }
+  .ng-title { font-size: 13.5px; font-weight: 600; }
+  .ng-cnt { font-size: 11.5px; color: var(--muted); }
+  .ng-hint { font-size: 11px; color: #5d6675; flex: 1 1 100%; }
+  .ng-empty {
+    background: rgba(255,255,255,.015); border: 1px dashed var(--border); border-radius: 8px;
+    padding: 12px; text-align: center; color: #59616f; font-size: 12px;
+  }
+
+  footer {
+    text-align: center; color: #4d5566; font-size: 11px;
+    padding: 20px 18px 34px; line-height: 1.9;
+  }
+  footer .row { display: block; }
+
+  /* 中窄屏：赛事类型收进折叠入口，日期控件保持同行；统计行换成小字独占一行 */
+  @media (max-width: 1000px) {
+    /* 窄屏：新闻与伤病栏改单列，伤病栏排到新闻下方 */
+    .news-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  }
+
+  @media (max-width: 860px) {
+    .tb-main { padding: 6px 10px; gap: 6px; }
+    .brand { font-size: 14px; }
+    #btnFilter { display: inline-flex; }
+    .chips { display: none; order: 9; width: 100%; flex-wrap: wrap; padding: 2px 0 4px; gap: 5px; }
+    .tb-main.chips-open .chips, header.chips-open .chips { display: flex; }
+    .tb-sub { padding: 2px 10px 6px; font-size: 11px; gap: 7px; }
+    .tb-sub .statline { order: 5; flex: 1 1 100%; width: 100%; }
+    main { padding: 10px 12px 40px; }
+    .match-card { margin-bottom: 12px; }
+  }
+
+  @media (max-width: 640px) {
+    .news-filters { grid-template-columns: 1fr; gap: 6px; }
+    .news-filters input { min-height: 40px; }
+    header { padding: 0; }
+    .tb-main { flex-wrap: wrap; }
+    .tb-spacer { display: none; }
+    .tb-right { order: 4; width: 100%; justify-content: space-between; }
+    .tb-right > button, .date-wrap, .date-btn { min-height: 34px; }
+    .tb-sub { display: flex; flex-wrap: wrap; align-items: center; }
+    .tb-sub .snap { flex: 1 1 100%; }
+    .tb-sub .sep2 { display: none; }
+    #seasonSelect { margin-left: auto; }
+    .tb-main { padding: 6px 8px; gap: 5px; }
+    .brand { font-size: 13.5px; }
+    .brand .sub { display: none; }
+    .tb-right { gap: 4px; }
+    .tb-right button, .date-btn, #btnFilter { padding: 3px 7px; font-size: 11.5px; }
+    .date-btn { gap: 5px; }
+    main { padding: 10px 12px 40px; }
+    .tb-sub { padding: 2px 8px 6px; font-size: 10.5px; gap: 6px; }
+    .statline { font-size: 10.5px; }
+    #seasonSelect { font-size: 10.5px; }
+    .chip { font-size: 11.5px; padding: 3px 8px; }
+    .match-card { padding: 11px 12px 9px; gap: 10px; }
+    .mc-team { min-width: 0; flex: 1 1 40%; }
+    .mc-team .name { font-size: 15px; }
+    .mc-team img { width: 30px; height: 30px; }
+    .mc-center { order: 3; width: 100%; flex: 1 1 100%; }
+    .mc-score { font-size: 28px; }
+    /* 窄屏角标：右上角会压到对手队名，改为与卡片同宽的顶部小行 */
+    .mc-tags { position: static; max-width: none; justify-content: flex-start; order: 0; }
+    /* 窄屏：浮层改为贴边固定宽度自适应，避免超出视口 */
+    .date-pop {
+      position: fixed; left: 8px; right: 8px; width: auto;
+      top: 62px; max-width: 340px; margin: 0 auto;
+      max-height: 70vh; overflow-y: auto;
+    }
+    .dp-day { min-height: 34px; font-size: 11px; }
+    .br-round { padding: 11px 13px; }
+    .br-round-name { font-size: 13px; }
+    .news-item a { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="tb-main">
+    <div class="brand"><span class="dot"></span>马刺新闻雷达<span class="sub">SPURS NEWS RADAR</span></div>
+    <button id="btnFilter" aria-expanded="false" aria-controls="stageChips"
+            title="展开 / 收起赛事类型筛选">赛事类型<span class="caret">▾</span></button>
+    <div class="chips" id="stageChips"></div>
+    <div class="tb-spacer"></div>
+    <div class="tb-right">
+      <button id="btnPrev" title="上一比赛日">‹</button>
+      <div class="date-wrap">
+        <button class="date-btn" id="btnDate" aria-haspopup="dialog" aria-expanded="false"
+                title="点击选择日期（有比赛的日期可选）">
+          <span id="dateLabel">----</span><span class="caret">▾</span>
+        </button>
+        <div class="date-pop" id="datePop" role="dialog" aria-label="选择日期" hidden>
+          <div class="dp-head">
+            <button id="dpPrev" title="上个月">‹</button>
+            <span id="dpTitle"></span>
+            <button id="dpNext" title="下个月">›</button>
+          </div>
+          <div class="dp-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+          <div class="dp-grid" id="dpGrid"></div>
+          <div class="dp-tip">数字为当日马刺比赛场次；无比赛的日期（浅灰）同样可以点击，用来查看当天的新闻。比赛日标记随赛事类型筛选同步变化。</div>
+        </div>
+      </div>
+      <button id="btnNext" title="下一比赛日">›</button>
+      <button id="btnToday" title="回到今天（当前赛季）">今天</button>
+    </div>
+  </div>
+  <div class="tb-sub">
+    <span class="snap" id="snapBox"><span class="dot2"></span>数据更新于 <b id="snapTime">-</b><span class="age" id="snapAge"></span></span>
+    <span class="sep2">|</span>
+    <div class="statline" id="seasonStat">正在统计...</div>
+    <select id="seasonSelect" title="切换赛季"></select>
+  </div>
+</header>
+
+<main>
+  <div id="matchCard"><div class="match-empty">正在加载赛程...</div></div>
+
+  <div id="brWrap">
+    <div class="section-title">季后赛 / 附加赛对阵路线图<span class="sub2" id="brSeason"></span></div>
+    <div id="bracket"></div>
+  </div>
+
+  <!-- 伤病面板只与新闻栏并排（位于右侧），高度随内容自然结束，不跟随滚动 -->
+  <div class="news-layout">
+    <div class="col-news">
+      <span class="news-filter-label">跨日期新闻搜索（可组合；按标题匹配）</span>
+      <div class="news-filters" aria-label="新闻筛选">
+        <input id="filterPlayer" type="search" placeholder="球员" aria-label="按球员筛选新闻" autocomplete="off">
+        <input id="filterOpponent" type="search" placeholder="球队 / 对手" aria-label="按球队或对手筛选新闻" autocomplete="off">
+        <input id="filterTopic" type="search" placeholder="主题关键词" aria-label="按主题筛选新闻" autocomplete="off">
+      </div>
+      <div class="news-filter-actions"><div id="newsSearchCount" aria-live="polite"></div><button id="clearNewsFilters" type="button">清除筛选</button></div>
+      <div id="newsList"><div class="news-empty">正在加载新闻...</div></div>
+    </div>
+    <aside class="col-side" aria-label="双方伤病提醒">
+      <div class="panel" id="injPanel">
+        <div class="panel-head"><span class="panel-title">双方伤病提醒</span><span class="panel-src">来源：ESPN</span></div>
+        <details class="panel-det"><summary>数据说明与时效</summary><div class="panel-note">正在加载伤病数据...</div></details>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer>
+  <span class="row">数据来源：直播吧 NBA 资讯 · 腾讯体育马刺赛程与回放（matchUnion / matchVideoAll）</span>
+  <span class="row" id="footNote">新闻与比赛已增量存入本地数据库，历史记录不会因数据源窗口关闭而丢失。</span>
+  <span class="row" id="footData">数据文件：data.js（与本页面同目录，双击打开即可加载，无需服务器；由 start.bat / build_site.py 刷新）。</span>
+</footer>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  'use strict';
+  var DATA = window.__SPURS_DATA__ || { matches: [], news: [], seasons: [], db: {} };
+  var DATA_LOADED = !!window.__SPURS_DATA__;
+  var STAGE_LABEL = DATA.stage_labels || {
+    summer: '夏季联赛', preseason: '季前赛', regular: '常规赛',
+    playoff: '季后赛', playin: '附加赛', cup: 'NBA杯决赛'
+  };
+  var STAGE_ORDER = DATA.stage_order || ['summer', 'preseason', 'regular', 'playoff'];
+  // 数据以紧凑数组下发：比赛 23 字段、新闻 3 字段，减少页面体积
+  var MATCH_FIELDS = ['mid', 'season', 'date', 'start_time', 'opponent', 'home_away',
+    'spurs_score', 'opp_score', 'win', 'badge', 'finished', 'pay',
+    'replay_url', 'replay_title', 'replay_kind', 'replay_pay',
+    'highlight_url', 'highlight_title',
+    'stage', 'cup', 'round', 'game_no', 'desc'];
+  var matches = (DATA.matches || []).map(function (a) {
+    var o = {};
+    for (var i = 0; i < MATCH_FIELDS.length; i++) { o[MATCH_FIELDS[i]] = a[i]; }
+    o.finished = !!o.finished; o.pay = !!o.pay; o.replay_pay = !!o.replay_pay;
+    o.cup = !!o.cup;
+    if (!o.stage) { o.stage = 'regular'; }   // 极少数缺 matchDesc 的历史记录按常规赛兜底
+    return o;
+  });
+  var newsAll = (DATA.news || []).map(function (a) {
+    return { url: a[0], title: a[1], date: a[2], post_time: a[3] || '' };
+  });
+  var seasons = DATA.seasons || [];
+  var playoffs = DATA.playoffs || {};
+  var dbInfo = DATA.db || {};
+  var injuries = DATA.injuries || {};           // 按 event_id / mid 缓存：{mid: {ok, teams, url, note, updated}}
+  var injuryMeta = DATA.injury_meta || {};      // {recent_finished, recent_upcoming, team_url, fetched_at, ...}
+  var injuryTimeline = DATA.injury_timeline || {};
+  var MATCH_DURATION_MIN = DATA.match_duration_min || 150; // 比赛时长估算（分钟）：结束 = 开球 + 该值
+
+  var stageOn = { summer: false, preseason: false, regular: true, playoff: true };
+  (function () {
+    var d = DATA.default_stages || ['regular', 'playoff'];
+    for (var k in stageOn) { stageOn[k] = false; }
+    d.forEach(function (s) { if (s in stageOn) { stageOn[s] = true; } });
+  })();
+
+  var state = { season: '', date: '', cal: '', pop: false };
+
+  /* ---------- 基础工具 ---------- */
+  function pad(n) { return ('0' + n).slice(-2); }
+  // 站点所有时间都是北京时间（UTC+8）。前端不依赖浏览器时区：
+  // 需要"当前北京时间"或把北京时间字符串换成毫秒时，一律显式按 +8 计算。
+  var BJ_OFFSET_MS = 8 * 3600 * 1000;
+  function bjTs(str) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(str || '');
+    if (!m) { return NaN; }
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - BJ_OFFSET_MS;
+  }
+  function fmt(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function todayStr() {
+    var d = new Date(Date.now() + BJ_OFFSET_MS);
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+  }
+  function shift(dateStr, delta) {
+    var d = new Date(dateStr + 'T00:00:00');
+    d.setDate(d.getDate() + delta);
+    return fmt(d);
+  }
+  function ymOf(dateStr) { return (dateStr || todayStr()).slice(0, 7); }
+  function shiftMonth(ym, delta) {
+    var p = ym.split('-');
+    var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1 + delta, 1);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  }
+  function parseDate(dateStr) {
+    var p = (dateStr || '').split('-');
+    if (p.length < 3) { return dateStr || ''; }
+    return p[1] + '月' + parseInt(p[2], 10) + '日';
+  }
+  function md(dateStr) { return dateStr.slice(5); }
+  var WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  function weekdayCN(dateStr) {
+    return WEEK[new Date(dateStr + 'T00:00:00').getDay()];
+  }
+  // "多久之前"提示：让数据新旧一眼可辨（data.js 的 generated_at 为北京时间字符串）
+  function ageText(stamp) {
+    var t = bjTs(stamp);
+    if (isNaN(t)) { return ''; }
+    var mins = Math.floor((Date.now() - t) / 60000);
+    if (isNaN(mins) || mins < 0) { return ''; }
+    if (mins < 1) { return '（刚刚）'; }
+    if (mins < 60) { return '（' + mins + ' 分钟前）'; }
+    if (mins < 1440) { return '（' + Math.floor(mins / 60) + ' 小时前）'; }
+    return '（' + Math.floor(mins / 1440) + ' 天前）';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  /* ---------- 筛选 ---------- */
+  // 「季后赛」视图包含附加赛（附加赛并入季后赛筛选）
+  // NBA杯决赛单列（stage='cup'），随「常规赛」一起展示，但不计入常规赛战绩
+  function inFilter(m) {
+    if (m.stage === 'playin') { return !!stageOn.playoff; }
+    if (m.stage === 'cup') { return !!stageOn.regular; }
+    return !!stageOn[m.stage];
+  }
+  function seasonAll() {
+    return matches.filter(function (m) { return m.season === state.season; });
+  }
+  function seasonShown() {
+    return seasonAll().filter(inFilter);
+  }
+  function dayCounts() {
+    var map = {};
+    seasonShown().forEach(function (m) { map[m.date] = (map[m.date] || 0) + 1; });
+    return map;
+  }
+  function gamesOn(dateStr) {
+    return seasonShown().filter(function (m) { return m.date === dateStr; });
+  }
+  function dayDiff(a, b) {
+    return Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000);
+  }
+  // 取离目标日最近的一场（同距取更早的），保证只要该赛季有比赛就落到真实比赛日
+  function nearestGame(dateStr, list) {
+    if (!list.length) { return null; }
+    var best = null, bd = Infinity;
+    list.forEach(function (m) {
+      var d = Math.abs(dayDiff(m.date, dateStr));
+      if (d < bd || (d === bd && best && m.date < best.date)) { bd = d; best = m; }
+    });
+    return best;
+  }
+  // 该赛季赛程的首末日期（只看该赛季全部比赛，不受赛事类型筛选影响）
+  function seasonSpan(list) {
+    var lo = '', hi = '';
+    (list || []).forEach(function (m) {
+      if (!m || !m.date) { return; }
+      if (!lo || m.date < lo) { lo = m.date; }
+      if (!hi || m.date > hi) { hi = m.date; }
+    });
+    return { lo: lo, hi: hi };
+  }
+  // 日期守卫：只有所选日期完全落在该赛季赛程范围之外（早于首场或晚于末场）时，
+  // 才回落到最近的比赛日；范围内的任何日期（含无比赛日）原样保留，不再被强行带走。
+  function clampToSeason(dateStr, list) {
+    var span = seasonSpan(list);
+    if (!span.lo || !dateStr) { return dateStr; }
+    if (dateStr >= span.lo && dateStr <= span.hi) { return dateStr; }
+    var g = nearestGame(dateStr, list);
+    return g ? g.date : dateStr;
+  }
+  function activeStages() {
+    return STAGE_ORDER.filter(function (s) { return stageOn[s]; });
+  }
+  function activeLabel() {
+    var names = activeStages().map(function (s) {
+      return STAGE_LABEL[s] + (s === 'playoff' ? '(含附加赛)' : '');
+    });
+    return names.join(' + ');
+  }
+
+  /* ---------- 赛事类型筛选按钮 ---------- */
+  function renderChips() {
+    var all = seasonAll();
+    var html = '';
+    STAGE_ORDER.forEach(function (s) {
+      var n = all.filter(function (m) {
+        return m.stage === s || (s === 'playoff' && m.stage === 'playin');
+      }).length;
+      var tip = s === 'playoff' ? '含附加赛'
+        : (s === 'regular' ? 'NBA常规赛 + NBA杯小组赛/1/4决赛/半决赛（杯赛决赛不计入战绩）' : '');
+      html += '<button class="chip' + (stageOn[s] ? ' on' : '') + '" data-stage="' + s + '"' +
+        (tip ? ' title="' + esc(tip) + '"' : '') + '>' +
+        esc(STAGE_LABEL[s]) + ' <em>' + n + '</em></button>';
+    });
+    document.getElementById('stageChips').innerHTML = html;
+    syncFilterBtn();
+  }
+
+  // 窄屏折叠入口：按钮上直接显示当前选中的赛事类型，避免收起后看不出筛选状态
+  function syncFilterBtn() {
+    var btn = document.getElementById('btnFilter');
+    if (!btn) { return; }
+    var on = STAGE_ORDER.filter(function (s) { return stageOn[s]; });
+    btn.innerHTML = '赛事 ' + esc(on.length ? on.map(function (s) {
+      return STAGE_LABEL[s].replace('夏季联赛', '夏联').replace('季前赛', '季前')
+        .replace('常规赛', '常规').replace('季后赛', '季后');
+    }).join('+') : '未选') + '<span class="caret">▾</span>';
+    btn.classList.toggle('on', on.length < STAGE_ORDER.length);
+    var open = document.getElementById('topbar').classList.contains('chips-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function toggleChips(force) {
+    var bar = document.getElementById('topbar');
+    var open = (typeof force === 'boolean') ? force : !bar.classList.contains('chips-open');
+    bar.classList.toggle('chips-open', open);
+    var btn = document.getElementById('btnFilter');
+    if (btn) { btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    return open;
+  }
+
+  /* ---------- 场次统计（跟随赛季 + 赛事类型实时联动） ---------- */
+  function statsOf(list) {
+    var fin = list.filter(function (m) { return m.finished; });
+    var w = 0;
+    fin.forEach(function (m) {
+      if (m.win === 1 || (m.win == null && m.spurs_score > m.opp_score)) { w++; }
+    });
+    return { total: list.length, finished: fin.length, wins: w, losses: fin.length - w };
+  }
+  // 把 NBA杯决赛从统计里拆出来（展示仍保留在列表中）
+  function splitCup(list) {
+    var reg = [], cup = [];
+    list.forEach(function (m) { (m.stage === 'cup' ? cup : reg).push(m); });
+    return { reg: reg, cup: cup };
+  }
+  function cupBrief(m) {
+    var s = m.date.slice(5) + ' ' + (m.home_away === '主' ? '主场' : '客场') + ' vs ' + m.opponent;
+    if (m.finished) {
+      var win = m.win === 1 || (m.win == null && m.spurs_score > m.opp_score);
+      s += ' ' + m.spurs_score + '-' + m.opp_score + (win ? ' 胜' : ' 负');
+    }
+    return s;
+  }
+  function updateSeasonStat() {
+    var shown = seasonShown();
+    var sp = splitCup(shown);
+    // 按赛事类型分别统计（常规赛口径：NBA常规赛 + 杯赛小组赛/1/4决赛/半决赛）
+    var parts = [];
+    STAGE_ORDER.forEach(function (s) {
+      var list = sp.reg.filter(function (m) {
+        return m.stage === s || (s === 'playoff' && m.stage === 'playin');
+      });
+      if (!list.length) { return; }
+      var st = statsOf(list);
+      var seg = esc(STAGE_LABEL[s]) + ' <b>' + st.finished + '</b> 场';
+      if (st.finished) {
+        seg += '（<span class="w">' + st.wins + ' 胜</span> <span class="l">' +
+          st.losses + ' 负</span>）';
+      }
+      parts.push(seg);
+    });
+    var html = '<b>' + esc(state.season) + '</b> 赛季 · ' +
+      (parts.length ? parts.join(' · ') : '所选赛事类型暂无比赛');
+    var el = document.getElementById('seasonStat');
+    if (sp.cup.length) {
+      html += ' · <span style="color:#e0a86a">NBA杯决赛 ' + sp.cup.length +
+        ' 场（不计入常规赛战绩）</span>';
+      el.title = 'NBA杯决赛（不计入常规赛战绩）：' + sp.cup.map(cupBrief).join('；');
+    } else {
+      el.title = '';
+    }
+    el.innerHTML = html;
+  }
+
+  /* ---------- 右上角日期框 + 月历浮层 ---------- */
+  function renderDateLabel() {
+    var el = document.getElementById('dateLabel');
+    if (!el) { return; }
+    el.textContent = state.date ? (state.date + ' ' + weekdayCN(state.date)) : '选择日期';
+  }
+  // 月历网格：有比赛的日子高亮并标场次；无比赛的日子同样可点（用于停留查看当天新闻）
+  function renderCal() {
+    var grid = document.getElementById('dpGrid');
+    if (!grid) { return; }
+    var ym = state.cal || ymOf(state.date);
+    var counts = dayCounts();          // 已按赛事类型筛选过的当日场次
+    var y = parseInt(ym.slice(0, 4), 10), mo = parseInt(ym.slice(5, 7), 10);
+    var title = document.getElementById('dpTitle');
+    if (title) { title.textContent = y + ' 年 ' + mo + ' 月'; }
+    var first = new Date(y, mo - 1, 1);
+    var lead = (first.getDay() + 6) % 7;          // 周一为一周起点
+    var days = new Date(y, mo, 0).getDate();
+    var today = todayStr();
+    var html = '';
+    for (var i = 0; i < lead; i++) { html += '<span class="dp-day" style="visibility:hidden"></span>'; }
+    for (var d = 1; d <= days; d++) {
+      var ds = ym + '-' + pad(d);
+      var c = counts[ds] || 0;
+      var cls = 'dp-day' + (c ? ' has' : ' nogame') + (ds === state.date ? ' sel' : '') +
+        (ds === today ? ' today' : '');
+      // 全部日期都可点：无比赛日也要能停留，页面对应显示当天新闻或空态说明
+      html += '<button class="' + cls + '" data-date="' + ds + '" title="' +
+        esc(parseDate(ds) + (c ? ' · ' + c + ' 场比赛' : ' · 无比赛，可看当天新闻')) + '">' + d +
+        (c ? '<span class="cc">' + c + '</span>' : '') + '</button>';
+    }
+    grid.innerHTML = html;
+  }
+  function openPop() {
+    var p = document.getElementById('datePop');
+    if (!p) { return; }
+    state.pop = true;
+    state.cal = ymOf(state.date);
+    p.hidden = false;
+    document.getElementById('btnDate').classList.add('open');
+    document.getElementById('btnDate').setAttribute('aria-expanded', 'true');
+    renderCal();
+  }
+  function closePop() {
+    var p = document.getElementById('datePop');
+    if (!p) { return; }
+    state.pop = false;
+    p.hidden = true;
+    document.getElementById('btnDate').classList.remove('open');
+    document.getElementById('btnDate').setAttribute('aria-expanded', 'false');
+  }
+  function togglePop() { if (state.pop) { closePop(); } else { openPop(); } }
+
+  /* ---------- 回放 / 集锦 ---------- */
+  function replayLabel(g) {
+    return g.replay_kind === 'part' ? '分节回放' : '全场回放';
+  }
+  function linksHtml(g) {
+    var parts = [];
+    if (g.replay_url) {
+      parts.push(
+        '<a class="vid-btn" href="' + esc(g.replay_url) + '" target="_blank" rel="noopener"' +
+        (g.replay_title ? ' title="' + esc(g.replay_title) + '"' : '') + '>' +
+        '<span class="ico">▶</span>' + replayLabel(g) +
+        (g.replay_pay ? '<span class="pay">会员</span>' : '') +
+        '</a>');
+    }
+    if (g.highlight_url) {
+      parts.push(
+        '<a class="vid-btn hl" href="' + esc(g.highlight_url) + '" target="_blank" rel="noopener"' +
+        (g.highlight_title ? ' title="' + esc(g.highlight_title) + '"' : '') + '>' +
+        '<span class="ico">▶</span>集锦</a>');
+    }
+    if (!parts.length) {
+      if (!g.finished) {
+        parts.push('<span class="mc-nolink">比赛未开始 · 回放与集锦赛后更新</span>');
+      } else {
+        parts.push('<span class="mc-nolink">暂无回放 · 可在腾讯体育搜索本场集锦</span>');
+      }
+    }
+    return '<div class="mc-links">' + parts.join('') + '</div>';
+  }
+
+  /* ---------- 赛事类型角标 ---------- */
+  function tagsHtml(g) {
+    var out = [];
+    var isCup = (g.stage === 'cup');
+    var lbl = isCup ? 'NBA杯决赛' : (STAGE_LABEL[g.stage] || '');
+    var extra = '';
+    if (g.round && !isCup) { extra += ' · ' + g.round; }
+    if (g.game_no) { extra += ' G' + g.game_no; }
+    if (lbl || extra) {
+      out.push('<span class="tag' + (isCup ? ' cup' :
+        (g.stage === 'playoff' || g.stage === 'playin' ? ' po' : '')) +
+        '" title="' + esc(isCup ? 'NBA杯决赛 · 单列展示，不计入常规赛战绩' : (g.desc || '')) +
+        '">' + esc(lbl + extra) + '</span>');
+    }
+    if (isCup) {
+      out.push('<span class="tag" title="该场为 NBA杯决赛，已从常规赛战绩中剔除">不计入常规赛</span>');
+    } else if (g.cup) {
+      out.push('<span class="tag cup" title="' + esc(g.desc || 'NBA杯') + '">NBA杯</span>');
+    }
+    return out.length ? '<div class="mc-tags">' + out.join('') + '</div>' : '';
+  }
+
+  function matchCardHtml(g) {
+    var scoreHtml, statusHtml;
+    if (g.finished) {
+      var win = g.win === 1 || (g.win == null && g.spurs_score > g.opp_score);
+      var color = win ? 'var(--win)' : 'var(--lose)';
+      scoreHtml = '<span style="color:' + color + '">' + g.spurs_score +
+        '</span> - <span style="color:' + color + '">' + g.opp_score + '</span>';
+      statusHtml = '<div class="mc-status done">已完赛 · ' + (win ? '马刺胜' : '马刺负') + '</div>';
+    } else {
+      scoreHtml = 'VS';
+      statusHtml = '<div class="mc-status">未开赛</div>';
+    }
+    var oppBadge = g.badge ? '<img src="' + esc(g.badge) + '" alt="">' : '';
+    return '<div class="match-card">' +
+        tagsHtml(g) +
+        '<div class="mc-team">' +
+          '<img src="https://sports3.gtimg.com/NBAteamLogo/SanAntonioSpurs.png" alt="">' +
+          '<div><div class="name">马刺</div>' +
+          '<div class="mc-time">' + (g.home_away === '主' ? '主场' : '客场') + '</div></div>' +
+        '</div>' +
+        '<div class="mc-center">' +
+          '<div class="mc-vs">' + esc(g.start_time || '') + ' 北京时间</div>' +
+          '<div class="mc-score">' + scoreHtml + '</div>' +
+          statusHtml +
+          linksHtml(g) +
+        '</div>' +
+        '<div class="mc-team" style="justify-content:flex-end">' + oppBadge +
+          '<div style="text-align:right"><div class="name">' + esc(g.opponent) + '</div>' +
+          '<div class="mc-time">对手</div></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderMatch(dateStr) {
+    var box = document.getElementById('matchCard');
+    var games = gamesOn(dateStr);
+    if (!games.length) {
+      var hidden = seasonAll().filter(function (m) { return m.date === dateStr; });
+      if (hidden.length) {
+        var names = hidden.map(function (m) {
+          return STAGE_LABEL[m.stage] || '未知类型';
+        }).join('、');
+        box.innerHTML = '<div class="match-empty">' + esc(state.season) + ' 赛季 · ' +
+          esc(parseDate(dateStr)) + ' 有 ' + hidden.length + ' 场马刺比赛（' + esc(names) +
+          '），当前被赛事类型筛选隐藏。<br><span class="mini">可在上方勾选对应赛事类型后查看。</span></div>';
+        return;
+      }
+      box.innerHTML = '<div class="match-empty">' + esc(state.season) +
+        ' 赛季 · ' + esc(parseDate(dateStr)) + ' 无马刺比赛<br>' +
+        '无比赛的日子也可以停留，下方即为该日新闻；用 ‹ › 可跳到上一个/下一个比赛日</div>';
+      return;
+    }
+    box.innerHTML = games.map(matchCardHtml).join('');
+  }
+
+  /* ---------- 对阵路线图 ---------- */
+  // 计算该赛季季后赛进程窗口：首场（含附加赛）~ 末场；赛季进行中（存在未完赛的季后赛）则截至今天
+  function playoffWindow(season) {
+    var gs = matches.filter(function (m) {
+      return m.season === (season || state.season) && (m.stage === 'playoff' || m.stage === 'playin');
+    });
+    if (!gs.length) { return null; }
+    var first = '', last = '', ongoing = false;
+    gs.forEach(function (m) {
+      if (!first || m.date < first) { first = m.date; }
+      if (!last || m.date > last) { last = m.date; }
+      if (!m.finished) { ongoing = true; }
+    });
+    var end = last;
+    if (ongoing && last > todayStr()) { end = todayStr(); }
+    return { first: first, last: end, ongoing: ongoing, games: gs.length };
+  }
+
+  // 对阵图显隐：勾选了「季后赛」筛选，或所选日期落在该赛季季后赛进程窗口内才显示
+  function bracketVisible() {
+    if (stageOn.playoff) { return true; }
+    var w = playoffWindow(state.season);
+    if (!w) { return false; }
+    return state.date >= w.first && state.date <= w.last;
+  }
+
+  function renderBracket() {
+    var wrap = document.getElementById('brWrap');
+    var box = document.getElementById('bracket');
+    if (!bracketVisible()) {
+      // 不满足条件时整块隐藏（含标题），不留空态占位
+      if (wrap) { wrap.hidden = true; }
+      box.innerHTML = '';
+      return;
+    }
+    if (wrap) { wrap.hidden = false; }
+    document.getElementById('brSeason').textContent = ' · ' + state.season + ' 赛季';
+    var b = playoffs[state.season];
+    if (!b || !b.series || !b.series.length) {
+      var why = state.season === DATA.current_season
+        ? '该赛季尚未产生附加赛/季后赛对阵（赛季进行中或赛程未公布），暂无路线图。'
+        : '该赛季马刺未进入附加赛/季后赛，因此没有对阵路线图（不做任何补造）。';
+      box.innerHTML = '<div class="bracket-empty">' + esc(state.season) + '：' + why + '</div>';
+      return;
+    }
+    var html = '<div class="br-summary">' + esc(b.summary) + '</div><div class="bracket">';
+    b.series.forEach(function (s) {
+      var gs = s.games.slice().sort(function (x, y) {
+        var gx = x[6] || 0, gy = y[6] || 0;
+        if (gx !== gy) { return gx - gy; }
+        return x[0] < y[0] ? -1 : (x[0] > y[0] ? 1 : 0);
+      });
+      var chips = gs.map(function (g) {
+        var head = (g[6] ? 'G' + g[6] + ' · ' : '') + (g[1] || '');
+        var cls = 'gm', tail;
+        if (g[5]) {
+          var win = g[4] === 1;
+          cls += win ? ' win' : ' lose';
+          tail = g[2] + '-' + g[3] + (win ? ' 胜' : ' 负');
+        } else {
+          tail = '未开赛';
+        }
+        return '<span class="' + cls + '" title="' + esc(g[7] || '') + '">' +
+          esc(head) + ' ' + esc(tail) + '</span>';
+      }).join('');
+      html += '<div class="br-round' + (s.round === '总决赛' ? ' final' : '') + '">' +
+        '<div class="br-head">' +
+          '<div class="br-round-name">' + esc(s.round) + '</div>' +
+          '<div class="br-score ' + esc(s.status) + '">' + esc(s.score) + ' · ' +
+            esc(s.result) + '</div>' +
+        '</div>' +
+        '<div class="br-opp">对手：' + esc(s.opponent) + '（系列赛大比分马刺在前，' +
+          esc(s.score) + '）</div>' +
+        '<div class="br-games">' + chips + '</div>' +
+      '</div>';
+    });
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  /* ---------- 新闻 ---------- */
+  // 分组规则（v3.5，写进 README）：唯一依据「新闻发布时间」与「该场比赛的起止时间」，不看标题关键词、不看日期差
+  //  1) 比赛窗口 = 开球前 12 小时 ~ 比赛结束 + 12 小时
+  //  2) 结束时间 = 开球时间(matches.start_time，北京时间) + MATCH_DURATION_MIN(默认 150) 分钟，属估算（口径未变）
+  //  3) post_time <  开球                 → 赛前新闻（且不早于开球前 12 小时）
+  //     开球 ≤ post_time ≤ 结束           → 赛中新闻
+  //     结束 < post_time ≤ 结束后 12 小时  → 赛后相关与发布会
+  //  4) 一条新闻同时落在多场窗口内：归属窗口更早的那一场（跨日重复只显示在前一天），只显示一次
+  //  5) 没有 post_time 的旧新闻：不猜测填充，只在"该场当天"进"当日其他新闻（发布时间未知）"段
+  //  6) 该日没有比赛：按 post_time 倒序平铺当天未被任何场次收走的新闻，不做三段分组
+  var NEWS_WINDOW_HOURS = 12;
+  var NEWS_GROUPS = [
+    { key: 'after', title: '赛后相关与发布会', hint: '比赛结束至结束后 12 小时内发布' },
+    { key: 'during', title: '赛中新闻', hint: '开球至比赛结束（按开球 +' + MATCH_DURATION_MIN + ' 分钟估算）' },
+    { key: 'pre', title: '赛前新闻', hint: '开球前 12 小时内发布' },
+    { key: 'unknown', title: '当日其他新闻（发布时间未知）', hint: '这些新闻没有发布时间，无法判断属于赛前/赛中/赛后' }
+  ];
+  // 'YYYY-MM-DD HH:MM:SS' → 毫秒时间戳（按本地时间解析）；无效返回 NaN
+  function tsOf(str) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(str || '');
+    if (!m) { return NaN; }
+    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
+  }
+  function hhmm(ts) { var d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  // 跨天窗口要能看出是哪一天，显示为 MM-DD HH:MM
+  function mdhm(ts) {
+    var d = new Date(ts);
+    return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function postTs(it) { return tsOf(it.post_time); }
+  // 新闻所属日期：优先按发布时间（post_time）的日期，缺失时退回入库日期（news_date）
+  function newsDayOf(it) {
+    var ts = postTs(it);
+    if (!isNaN(ts)) {
+      var d = new Date(ts);
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+    return it.date || '';
+  }
+  // 新闻条目上的发布时间：日期 + 时分（跨 12 小时窗口会出现跨日新闻，年份也一并保留）
+  function dtFull(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  // 比赛时间窗：start_time 为北京时间；结束 = 开球 + 时长估算；再向前/向后各扩 12 小时
+  function matchWindow(game) {
+    var start = tsOf(game && game.start_time);
+    if (isNaN(start)) { return null; }
+    return { start: start, end: start + MATCH_DURATION_MIN * 60000 };
+  }
+  function newsWindow(game) {
+    var w = matchWindow(game);
+    if (!w) { return null; }
+    return { start: w.start, end: w.end,
+             pre: w.start - NEWS_WINDOW_HOURS * 3600000,
+             after: w.end + NEWS_WINDOW_HOURS * 3600000 };
+  }
+  function classifyNews(it, game) {
+    var post = postTs(it);
+    var win = newsWindow(game);
+    if (isNaN(post) || !win) { return 'unknown'; }
+    if (post < win.start) { return 'pre'; }
+    if (post <= win.end) { return 'during'; }
+    return 'after';
+  }
+  // 每条新闻的归属场次：按开球时间从早到晚逐场认领，先被认领的不再改判（= 归属更早的那一场）
+  var NEWS_OWNER = {}, NEWS_OWNER_KEY = '';
+  function newsOwnerMap() {
+    var key = [state.season, NEWS_WINDOW_HOURS, MATCH_DURATION_MIN].join('|');
+    if (NEWS_OWNER_KEY === key) { return NEWS_OWNER; }
+    NEWS_OWNER = {};
+    NEWS_OWNER_KEY = key;
+    var games = matches.filter(function (m) { return m.season === state.season; });
+    games.sort(function (a, b) {
+      var x = tsOf(a.start_time), y = tsOf(b.start_time);
+      if (isNaN(x)) { return 1; }
+      if (isNaN(y)) { return -1; }
+      return x - y;
+    }).forEach(function (g) {
+      var win = newsWindow(g);
+      if (!win) { return; }
+      newsAll.forEach(function (it) {
+        if (Object.prototype.hasOwnProperty.call(NEWS_OWNER, it.url)) { return; }
+        var post = postTs(it);
+        if (isNaN(post)) { return; }
+        if (post >= win.pre && post <= win.after) { NEWS_OWNER[it.url] = g.mid; }
+      });
+    });
+    return NEWS_OWNER;
+  }
+  function newsKeywords(game) {
+    var keywords = ['马刺', '文班亚马'];
+    if (game && game.opponent) { keywords.push(game.opponent); }
+    return keywords;
+  }
+  // 组内/平铺排序：post_time 倒序，无时间的排最后（保持原入库顺序）
+  function newsSortDesc(a, b) {
+    var x = postTs(a), y = postTs(b);
+    var xa = isNaN(x), ya = isNaN(y);
+    if (xa && ya) { return 0; }
+    if (xa) { return 1; }
+    if (ya) { return -1; }
+    return y - x;
+  }
+  function newsItemHtml(it) {
+    var ts = postTs(it);
+    // 跨 12 小时窗口后会出现跨日新闻，日期与时分都要完整显示
+    var when = isNaN(ts) ? (it.date || '') : dtFull(ts);
+    var meta = '<span>' + esc(when) + '</span><span>·</span><span>直播吧</span>';
+    if (!it.post_time) { meta += '<span style="color:#a98b52">· 发布时间未知</span>'; }
+    return '<div class="news-item"><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' +
+      esc(it.title) + '</a><div class="news-meta">' + meta + '</div></div>';
+  }
+
+  function renderNews(dateStr, game) {
+    var box = document.getElementById('newsList');
+    var isCurrent = state.season === DATA.current_season;
+
+    if (!isCurrent) {
+      box.innerHTML = '<div class="news-empty">' + esc(state.season) +
+        ' 为历史赛季，本页仅展示比赛与回放/集锦。<br>新闻自 ' +
+        esc(dbInfo.news_first || '2026-11') + ' 起增量入库（直播吧仅开放约 ' +
+        esc(DATA.render_days || 10) + ' 天窗口），历史新闻未回溯。</div>';
+      return;
+    }
+
+    var keywords = newsKeywords(game);
+    // 无比赛日不做"归属排除"：当天发布的新闻全部展示，否则大部分会被相邻比赛窗口收走
+    var owner = game ? newsOwnerMap() : {};
+    var dayKey = game ? game.date : dateStr;
+    var gid = game ? game.mid : '';
+    var items = newsAll.filter(function (it) {
+      var relevant = keywords.some(function (k) { return it.title.indexOf(k) >= 0; });
+      if (!relevant) { return false; }
+      if (!game) {
+        return newsDayOf(it) === dayKey;   // 无比赛日：按发布时间所在日期取当天全部相关新闻
+      }
+      if (Object.prototype.hasOwnProperty.call(owner, it.url)) {
+        return owner[it.url] === gid;      // 已归属某场：只出现在那场比赛的页面
+      }
+      // 没被任何窗口收走的，只有"无发布时间且属于该场当天"的才落到未知段
+      return !it.post_time && it.date === dayKey;
+    });
+
+    var winSpan = '';
+    if (game) {
+      var win = newsWindow(game);
+      winSpan = win
+        ? '开球 ' + game.start_time.slice(0, 16) + '，结束约 ' + hhmm(win.end) +
+          '（按 ' + MATCH_DURATION_MIN + ' 分钟估算）；收录 ' + mdhm(win.pre) + ' ~ ' + mdhm(win.after) +
+          ' 发布的新闻（开球前 12 小时至结束后 12 小时）'
+        : '该场无开球时间，无法按时间分组';
+    }
+
+    if (!items.length) {
+      box.innerHTML = (winSpan ? '<div class="ng-window">比赛时间窗：' + esc(winSpan) + '</div>' : '') +
+        '<div class="news-empty">' +
+        (game ? '该场时间窗内（' + esc(game.date) + '）暂无马刺/对手相关新闻。'
+              : '该日（' + esc(dayKey) + '）没有马刺比赛，本地库里也没有这一天入库的马刺相关新闻。' +
+                '<br>新闻按发布时间归日，库里现有新闻覆盖 ' + esc(dbInfo.news_first || '-') + ' ~ ' +
+                esc(dbInfo.news_last || '-') + '；跨日期搜索可查找页面已载入的全部本地新闻。若所选日期早于入库起点或晚于最近一次抓取，该日仍可能没有新闻。') +
+        (game ? '<br>新闻均以 URL 为唯一键存入本地数据库（累计 ' + esc(dbInfo.news_total || 0) +
+          ' 条，覆盖 ' + esc(dbInfo.news_first || '-') + ' ~ ' + esc(dbInfo.news_last || '-') +
+          '）；跨日期搜索可查找本地新闻库中的全部记录。' : '') +
+        '</div>';
+      return;
+    }
+
+    // 无比赛日：当天全部相关新闻，按发布时间倒序平铺，不分组、不截断
+    if (!game) {
+      var flat = items.slice().sort(newsSortDesc);
+      var fh = '<div class="news-flat" data-flat="' + esc(dayKey) + '">' +
+        '<div class="ng-head"><span class="ng-title">当日新闻 · </span>' +
+        '<span class="ng-cnt">' + flat.length + ' 条</span></div>';
+      flat.forEach(function (it) { fh += newsItemHtml(it); });
+      fh += '</div>';
+      box.innerHTML = fh;
+      return;
+    }
+
+    // 有比赛日：按发布时间与比赛窗口分四段，渲染顺序 赛后 → 赛中 → 赛前 → 时间未知，全部显示不截断
+    var buckets = { after: [], during: [], pre: [], unknown: [] };
+    items.forEach(function (it) { buckets[classifyNews(it, game)].push(it); });
+    var html = '';
+    NEWS_GROUPS.forEach(function (grp) {
+      var list = buckets[grp.key].slice().sort(newsSortDesc);
+      html += '<div class="news-group" data-group="' + grp.key + '">' +
+        '<div class="ng-head"><span class="ng-title">' + esc(grp.title) + '</span>' +
+        '<span class="ng-cnt">' + list.length + ' 条</span>' +
+        '<span class="ng-hint">' + esc(grp.hint) + '</span></div>';
+      if (!list.length) {
+        html += '<div class="ng-empty">该类暂无新闻</div>';
+      } else {
+        list.forEach(function (it) { html += newsItemHtml(it); });
+      }
+      html += '</div>';
+    });
+    box.innerHTML = (winSpan ? '<div class="ng-window">比赛时间窗：' + esc(winSpan) + '</div>' : '') + html;
+  }
+
+  // Filter the currently rendered date/game news. Called again after each page rerender.
+  var newsFilterInputs = ['filterPlayer', 'filterOpponent', 'filterTopic'].map(function (id) {
+    return document.getElementById(id);
+  });
+  function applyNewsSearch() {
+    var terms = newsFilterInputs.map(function (input) {
+      return input ? input.value.trim().toLocaleLowerCase() : '';
+    });
+    var active = terms.some(Boolean);
+    var box = document.getElementById('newsList');
+    if (!active) {
+      renderNews(state.date, gamesOn(state.date)[0] || null);
+      var idleCount = document.getElementById('newsSearchCount');
+      if (idleCount) { idleCount.textContent = ''; }
+      return;
+    }
+    var results = newsAll.filter(function (item) {
+      var title = (item.title || '').toLocaleLowerCase();
+      return terms.every(function (term) { return !term || title.indexOf(term) >= 0; });
+    }).sort(newsSortDesc);
+    var from = dbInfo.news_first || (results.length ? results[results.length - 1].date : '-');
+    var to = dbInfo.news_last || (results.length ? results[0].date : '-');
+    var html = '<div class="ng-window">跨日期搜索：本地新闻库 ' + esc(from) + ' 至 ' + esc(to) +
+      '，共载入 ' + newsAll.length + ' 条。结果按发布时间倒序。</div>';
+    results.forEach(function (item) { html += newsItemHtml(item); });
+    if (!results.length) { html += '<div class="news-empty">本地新闻库中没有匹配的标题</div>'; }
+    box.innerHTML = html;
+    var count = document.getElementById('newsSearchCount');
+    if (count) { count.textContent = results.length + ' 条匹配'; }
+  }
+  newsFilterInputs.forEach(function (input) {
+    if (input) { input.addEventListener('input', applyNewsSearch); }
+  });
+  var clearNewsFilters = document.getElementById('clearNewsFilters');
+  if (clearNewsFilters) {
+    clearNewsFilters.addEventListener('click', function () {
+      newsFilterInputs.forEach(function (input) { if (input) { input.value = ''; } });
+      applyNewsSearch();
+      if (newsFilterInputs[0]) { newsFilterInputs[0].focus(); }
+    });
+  }
+
+  /* ---------- 右侧双方伤病提醒 ---------- */
+  function injTagCls(status) {
+    if (!status) { return ''; }
+    if (status === '每日观察' || status === '出战待定' || status === '大概率出战') { return ' dtd'; }
+    return '';
+  }
+  function injTeamBlock(teams) {
+    return teams.map(function (t) {
+      var list = t.items || [];
+      var rows = list.map(function (it) {
+        // 中文名靠词表映射，鼠标悬停可核对英文原名，避免同名/音译歧义被当成别人
+        return '<div class="inj-item"><span class="inj-player" title="' +
+          esc(it.player_en || it.player) + '">' + esc(it.player) + '</span>' +
+          '<span class="inj-tag' + injTagCls(it.status) + '">' + esc(it.status || '状态未知') + '</span>' +
+          '<div class="inj-desc">' + esc(it.desc || '伤情未明确') +
+          (it.ret ? '<span class="ret"> · 预计 ' + esc(it.ret) + ' 复出</span>' : '') +
+          (it.date_bj ? '<span class="inj-since"> · 更新于 ' + esc(it.date_bj) + '</span>' : '') +
+          '</div></div>';
+      }).join('');
+      return '<div class="inj-team"><div class="inj-team-name"><span>' + esc(t.name || t.team || '未知球队') + '</span>' +
+        '<span class="cnt">' + list.length + ' 人</span></div>' +
+        (list.length ? rows : '<div class="inj-empty">该队无伤停：名单里没有尚未复出的伤病条目' +
+          '（复出日期早于该场的条目已按"当天已复出"剔除）</div>') +
+        '</div>';
+    }).join('');
+  }
+  function renderInjuries(dateStr, games) {
+    var box = document.getElementById('injPanel');
+    if (!box) { return; }
+    var total = (Number(injuryMeta.recent_finished) || 0) + (Number(injuryMeta.recent_upcoming) || 0);
+    var html = '<div class="panel-head"><span class="panel-title">双方伤病提醒</span>' +
+      '<span class="panel-src">来源：ESPN</span></div>' +
+      '<details class="panel-det"><summary>数据说明与时效</summary>' +
+      '<div class="panel-note">名单口径：取 <b>该场当天之前最近一次抓到的 ESPN 伤病名单</b>（优先当次抓取，缺失的球队用该场缓存补齐），' +
+        '并剔除复出日期早于该场、即当天已复出的条目。ESPN 每条伤病自带的记录时间只是"该条伤情最近一次更新"的时间，' +
+        '不代表受伤发生时间（长期伤停会被反复刷新，比赛中受伤也常在赛后登记），因此不再用它卡开球时刻。' +
+      '</div>' +
+      '<div class="panel-note">抓取：' +
+        (total ? '最近 ' + esc(total) + ' 场（含最近一场与下一场）实时抓取，其余场次命中本地缓存。' : '命中本地缓存。') +
+        '缓存更新时间 ' + esc(DATA.generated_at || '未知') + '。' +
+      '</div>' +
+      '</details>';
+
+    if (!games || !games.length) {
+      // 区分两种"没比赛"：该日确实无比赛 / 有比赛但被赛事类型筛选挡掉（如夏季联赛、季前赛）
+      var sameDay = matches.filter(function (m) { return m.date === dateStr && m.season === state.season; });
+      if (sameDay.length) {
+        var names = sameDay.map(function (m) { return STAGE_LABEL[m.stage] || m.stage; }).join('、');
+        box.innerHTML = html + '<div class="inj-empty">该日为 ' + esc(names) +
+          '，未纳入伤病抓取范围（仅常规赛与季后赛赛事对应 ESPN 赛程）。' +
+          (injuryMeta.team_url
+            ? '<br><a href="' + esc(injuryMeta.team_url) + '" target="_blank" rel="noopener">打开 ESPN 马刺伤病页</a>'
+            : '') + '</div>';
+        return;
+      }
+      box.innerHTML = html + '<div class="inj-empty">所选日期没有马刺比赛，暂无伤病提醒。</div>';
+      return;
+    }
+
+    games.forEach(function (g) {
+      var rec = injuries[g.mid] || injuries[String(g.mid)];
+      var kick = (rec && rec.kickoff) ? rec.kickoff.slice(5) : '';
+      html += '<div class="inj-match">马刺 vs ' + esc(g.opponent) + ' · ' + esc(md(g.date)) +
+        (kick ? ' · 开球 ' + esc(kick) : '') + '</div>';
+      if (!rec) {
+        html += '<div class="inj-empty">该场未收录伤病数据（仅抓取最近 ' + esc(total || 12) + ' 场）。' +
+          (injuryMeta.team_url
+            ? '<br><a href="' + esc(injuryMeta.team_url) + '" target="_blank" rel="noopener">打开 ESPN 马刺伤病页</a>'
+            : '') + '</div>';
+        return;
+      }
+      if (!rec.ok) {
+        html += '<div class="inj-empty">未收录（' + esc(rec.note || 'ESPN 未返回该场数据') + '）。' +
+          (rec.url ? '<br><a href="' + esc(rec.url) + '" target="_blank" rel="noopener">查看该场 ESPN 页面</a>' : '') +
+          '</div>';
+        return;
+      }
+      var teams = rec.teams || [];
+      if (!teams.length) {
+        html += '<div class="inj-empty">该场无伤病记录。' +
+          (rec.dropped ? '<span class="inj-fold">（另有 ' + esc(rec.dropped) +
+            ' 条为复出日期早于该场、即当天已复出的伤病，已剔除）</span>' : '') +
+          '</div>';
+        return;
+      }
+      html += injTeamBlock(teams);
+      var timelineRows = [];
+      teams.forEach(function (team) {
+        (team.items || []).forEach(function (item) {
+          var history = injuryTimeline[item.player_en || ''];
+          if (!history) { return; }
+          timelineRows.push('<div class="inj-timeline-row"><b>' + esc(item.player) + '</b>：首次记录 ' +
+            esc(history.first_seen || '未知') + '；最近记录 ' + esc(history.last_seen || '未知') +
+            (history.return_date ? '；预计复出 ' + esc(history.return_date) : '') +
+            ' <span class="inj-timeline-source">（ESPN 快照 ' + esc(history.observations || 0) + ' 次；预计日期不代表已复出）</span></div>');
+        });
+      });
+      if (timelineRows.length) {
+        html += '<details class="inj-timeline"><summary>伤病记录时间线</summary>' +
+          '<div class="panel-note">首次/最近记录来自本地保存的 ESPN 快照；预计复出日是来源预测。当前比赛名单若标为事后回溯，不能视为比赛当时已确认。</div>' +
+          timelineRows.join('') + '</details>';
+      }
+      if (rec.estimated) {
+        // 早期场次没有对应抓取日的名单，只能按更新后的名单回溯，必须写明，避免被当成当时的真实名单
+        html += '<div class="inj-empty"><span class="inj-fold">该场没有当天的伤病名单，' +
+          '以上为事后回溯（名单抓取于 ' + esc(rec.updated || '未知') + '）：' +
+          '只保证当前仍处于伤停状态，无法还原该场当天已复出的情况。</span></div>';
+      }
+    });
+    box.innerHTML = html;
+  }
+
+  /* ---------- 统一刷新 ---------- */
+  function apply(dateStr) {
+    state.date = dateStr;
+    if (!state.pop) { state.cal = ymOf(dateStr); }
+    renderDateLabel();
+    var games = gamesOn(dateStr);
+    renderMatch(dateStr);
+    renderNews(dateStr, games[0] || null);
+    applyNewsSearch();
+    renderInjuries(dateStr, games);
+    renderBracket();          // 显隐随所选日期联动
+    renderCal();
+  }
+  function refreshFilter() {
+    renderChips();
+    updateSeasonStat();
+    // 不再"当前日期被筛掉就跳到最近比赛日"：无比赛的日期允许停留，显示当天新闻或空态说明。
+    // 仅当日期整体落在该赛季赛程范围之外时才回落到比赛日（用赛季全量赛程判断，不受赛事类型筛选影响）
+    apply(clampToSeason(state.date, seasonAll()));
+  }
+
+  function switchSeason(id) {
+    state.season = id;
+    var list = seasonAll();
+    updateSeasonStat();
+    renderBracket();
+    // 日期在该赛季赛程范围内就原样保留（含无比赛日）；完全超出范围才回落到最近比赛日
+    var target = clampToSeason(state.date, list);
+    if (target === state.date) {
+      // 边界兜底：赛季切换后若该赛季没有任何比赛，仍停在今天不至于空白无解释
+      if (!list.length) { target = todayStr(); }
+    }
+    apply(target);
+  }
+
+  function init() {
+    // 数据快照时间（来自 data.js 的 generated_at），并给出"多久之前"的相对提示
+    var stamp = DATA.generated_at || '';
+    document.getElementById('snapTime').textContent = stamp || '未知';
+    var ageNode = document.getElementById('snapAge');
+    ageNode.textContent = ageText(stamp);
+    var ageMs = bjTs(stamp), ageHours = isNaN(ageMs) ? Infinity : (Date.now() - ageMs) / 3600000;
+    var freshness = ageHours < 6 ? 'fresh' : (ageHours < 24 ? 'stale' : 'old');
+    var freshnessLabel = ageHours < 6 ? '较新' : (ageHours < 24 ? '需要更新' : '已过期');
+    var snap = document.getElementById('snapBox');
+    snap.classList.remove('fresh', 'stale', 'old'); snap.classList.add(freshness);
+    var status = document.getElementById('snapFreshState');
+    if (!status) { status = document.createElement('span'); status.id = 'snapFreshState'; status.className = 'fresh-state'; snap.appendChild(status); }
+    status.textContent = freshnessLabel;
+    snap.setAttribute('aria-label', '数据新鲜度：' + freshnessLabel + '，更新于 ' + (stamp || '未知'));
+    var box = document.getElementById('snapBox');
+    if (box) {
+      box.title = '数据快照时间：' + (stamp || '未知') +
+        (dbInfo.news_last ? '\n最新新闻：' + dbInfo.news_last : '') +
+        '\n双击 start.bat 或运行 build_site.py 可增量刷新（刷新后重写同目录下的 data.js）';
+    }
+    if (dbInfo.path) {
+      document.getElementById('footNote').textContent =
+        '数据库：' + dbInfo.path + '（新闻以 url 唯一、比赛以 mid 唯一，增量 upsert 不会覆盖历史）。';
+    }
+
+    var sel = document.getElementById('seasonSelect');
+    if (!seasons.length) {
+      sel.innerHTML = '<option>暂无数据</option>';
+      document.getElementById('matchCard').innerHTML = '<div class="match-empty">' +
+        (DATA_LOADED
+          ? '数据库里还没有比赛数据，请双击 start.bat（或运行 build_site.py）抓取一次，刷新后会生成 data.js。'
+          : '未加载到数据文件 data.js。<br>请确认 data.js 与本页面放在同一文件夹，' +
+            '或双击 start.bat 重新生成数据（页面与 data.js 需在同一目录）。') +
+        '</div>';
+      document.getElementById('stageChips').innerHTML = '';
+      syncFilterBtn();
+      return;
+    }
+    var cur = DATA.current_season && seasons.some(function (s) { return s.id === DATA.current_season; })
+      ? DATA.current_season : seasons[0].id;
+    // 赛季下拉只显示赛季名，不再显示场次数（场次统计移到筛选栏右侧单独展示）
+    sel.innerHTML = seasons.map(function (s) {
+      return '<option value="' + esc(s.id) + '"' + (s.id === cur ? ' selected' : '') + '>' +
+        esc(s.id) + '</option>';
+    }).join('');
+
+    state.season = cur;
+    renderChips();
+    updateSeasonStat();
+    renderBracket();
+    // 首屏优先展示本赛季最近一场已完赛的马刺比赛及其关联新闻；
+    // 若尚无已完赛比赛，则回退到今天，保留赛季范围内的原有日期行为。
+    var latestFinished = seasonAll().filter(function (m) {
+      return m.finished && m.date <= todayStr();
+    }).sort(function (a, b) {
+      return b.date.localeCompare(a.date) || (b.start_time || '').localeCompare(a.start_time || '');
+    })[0];
+    apply(latestFinished ? latestFinished.date : clampToSeason(todayStr(), seasonAll()));
+
+    sel.addEventListener('change', function () { switchSeason(this.value); });
+    document.getElementById('btnToday').addEventListener('click', function () {
+      // 回到今天：今天没有比赛也停在今天，直接看当天新闻
+      var curSeason = DATA.current_season;
+      if (curSeason && seasons.some(function (s) { return s.id === curSeason; }) && state.season !== curSeason) {
+        state.season = curSeason;
+        document.getElementById('seasonSelect').value = curSeason;
+        renderChips();
+        updateSeasonStat();
+        renderBracket();
+      }
+      apply(clampToSeason(todayStr(), seasonAll()));
+    });
+
+    // 窄屏折叠入口：展开 / 收起赛事类型胶囊
+    document.getElementById('btnFilter').addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleChips();
+    });
+
+    document.getElementById('stageChips').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.chip') : null;
+      if (!btn) { return; }
+      var s = btn.getAttribute('data-stage');
+      if (!s) { return; }
+      var next = !stageOn[s];
+      if (!next && activeStages().length <= 1) { return; }   // 至少保留一种赛事类型
+      e.stopPropagation();          // 芯片会被重绘，先阻止冒泡以免误触发"点外面关闭浮层"
+      stageOn[s] = next;
+      refreshFilter();
+    });
+
+    /* ---- 日期框：点击弹出月历浮层 ---- */
+    document.getElementById('btnDate').addEventListener('click', function (e) {
+      e.stopPropagation();
+      togglePop();
+    });
+    document.getElementById('datePop').addEventListener('click', function (e) {
+      e.stopPropagation();          // 浮层内部点击不触发"点外面关闭"
+      var btn = e.target.closest ? e.target.closest('.dp-day') : null;
+      if (!btn || !btn.getAttribute('data-date')) { return; }   // 占位单元格无 data-date，不可选
+      apply(btn.getAttribute('data-date'));
+      closePop();
+    });
+    document.getElementById('dpPrev').addEventListener('click', function (e) {
+      e.stopPropagation();
+      state.cal = shiftMonth(state.cal || ymOf(state.date), -1); renderCal();
+    });
+    document.getElementById('dpNext').addEventListener('click', function (e) {
+      e.stopPropagation();
+      state.cal = shiftMonth(state.cal || ymOf(state.date), 1); renderCal();
+    });
+    document.addEventListener('click', function (e) {
+      if (!state.pop) { return; }
+      var t = e.target;
+      // 浮层 / 日期框 / 赛事类型筛选内部的点击不算"点外面"，保持浮层常开以便边筛边看
+      if (t && t.closest && (t.closest('#datePop') || t.closest('#btnDate')
+          || t.closest('#stageChips'))) { return; }
+      closePop();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.pop) { closePop(); }
+    });
+
+    // 跳到上一个/下一个比赛日
+    function jumpGame(dir) {
+      var list = seasonShown();
+      if (!list.length) { return; }
+      var dates = list.map(function (m) { return m.date; })
+        .filter(function (d, i, a) { return a.indexOf(d) === i; })
+        .sort();
+      var cur = state.date, cand = null;
+      if (dir < 0) {
+        for (var i = dates.length - 1; i >= 0; i--) { if (dates[i] < cur) { cand = dates[i]; break; } }
+        if (!cand) { cand = dates[0]; }
+      } else {
+        for (var j = 0; j < dates.length; j++) { if (dates[j] > cur) { cand = dates[j]; break; } }
+        if (!cand) { cand = dates[dates.length - 1]; }
+      }
+      if (cand && cand !== cur) { apply(cand); }
+    }
+    // ‹ › 跳到上一个/下一个比赛日（按当前筛选类型计算）
+    document.getElementById('btnPrev').addEventListener('click', function () { jumpGame(-1); });
+    document.getElementById('btnNext').addEventListener('click', function () { jumpGame(1); });
+  }
+
+  window.__TEST__ = {
+    state: state, stageOn: stageOn, matches: matches, playoffs: playoffs,
+    seasonShown: seasonShown, statsOf: statsOf, dayCounts: dayCounts,
+    apply: apply, switchSeason: switchSeason, refreshFilter: refreshFilter,
+    gamesOn: gamesOn, activeLabel: activeLabel, nearestGame: nearestGame,
+    todayStr: todayStr, seasonAll: seasonAll, DATA: DATA,
+    splitCup: splitCup, renderCal: renderCal, openPop: openPop, closePop: closePop,
+    renderDateLabel: renderDateLabel, ageText: ageText, toggleChips: toggleChips,
+    syncFilterBtn: syncFilterBtn, dataLoaded: DATA_LOADED,
+    bracketVisible: bracketVisible, playoffWindow: playoffWindow, renderBracket: renderBracket,
+    classifyNews: classifyNews, renderNews: renderNews, renderInjuries: renderInjuries,
+    newsOwnerMap: newsOwnerMap, newsWindow: newsWindow, newsKeywords: newsKeywords,
+    postTs: postTs, tsOf: tsOf, MATCH_DURATION_MIN: MATCH_DURATION_MIN,
+    NEWS_WINDOW_HOURS: NEWS_WINDOW_HOURS,
+    injuries: injuries, injuryMeta: injuryMeta, newsAll: newsAll
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>
