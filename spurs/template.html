@@ -4,231 +4,250 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>马刺新闻雷达 - Spurs News Radar</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <style>
   :root {
-    --bg: #0b0e14;
-    --card: #151a23;
-    --card2: #1a212c;
-    --border: #242e3c;
-    --text: #e6e8ee;
-    --muted: #8b93a3;
-    --accent: #c4ced4;
-    --highlight: #f5f7fa;
-    --win: #4cd07d;
-    --lose: #f26d6d;
-    --pending: #7ea6ff;
+    color-scheme: light;
+    --bg: #f4f0e6;
+    --card: #fffdf8;
+    --card2: #f7f1e6;
+    --border: #d9d1c3;
+    --text: #1c1915;
+    --muted: #6b645c;
+    --accent: #9a3412;
+    --highlight: #9a3412;
+    --win: #1b7a43;
+    --lose: #b42318;
+    --pending: #9a3412;
+    --ink: #1c1915;
+    --paper: #f4f0e6;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: var(--bg);
+    background:
+      radial-gradient(circle at top left, rgba(154, 52, 18, 0.07), transparent 28rem),
+      var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
     min-height: 100vh;
   }
-  /* ---------- 顶部工具栏：一行放赛事类型筛选 + 日期控件，第二行小字辅助 ---------- */
   header {
     position: sticky; top: 0; z-index: 20;
-    background: rgba(11, 14, 20, 0.95);
+    background: rgba(244, 240, 230, 0.92);
     border-bottom: 1px solid var(--border);
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(10px);
   }
   .tb-main {
     display: flex; align-items: center; gap: 10px;
-    padding: 7px 16px; flex-wrap: wrap;
+    padding: 10px 18px; flex-wrap: wrap;
   }
   .brand {
-    font-size: 15px; font-weight: 700; letter-spacing: .4px;
-    display: flex; align-items: center; gap: 7px;
+    font-family: "Iowan Old Style", Palatino, "Songti SC", "Noto Serif SC", serif;
+    font-size: 20px; font-weight: 500; letter-spacing: -0.03em;
+    display: flex; align-items: center; gap: 8px;
     flex: 0 0 auto; white-space: nowrap;
   }
-  .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
-  .brand .sub { display: none; }
+  .brand-home {
+    color: var(--muted); text-decoration: none;
+    font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+    font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
+    font-weight: 600;
+  }
+  .brand-home:hover { color: var(--accent); }
+  .brand .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .brand .sub {
+    display: inline;
+    font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+    font-size: 11px; letter-spacing: 0.14em; color: var(--muted); font-weight: 600;
+  }
   .tb-spacer { flex: 1 1 auto; min-width: 4px; }
   .tb-right { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
   .tb-right button {
     background: var(--card); color: var(--text);
-    border: 1px solid var(--border); border-radius: 7px;
-    padding: 4px 9px; font-size: 12.5px; cursor: pointer;
-    transition: background .15s; text-decoration: none;
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 5px 11px; font-size: 12.5px; cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s; text-decoration: none;
     font-family: inherit; line-height: 1.5;
   }
   .tb-right button:hover { background: var(--card2); }
-  .tb-right button.on { background: #1f3a5f; border-color: #2f5b8f; color: #a8ccf5; }
-  #btnPrev, #btnNext { min-width: 26px; text-align: center; padding: 4px 6px; }
+  .tb-right button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  #btnPrev, #btnNext { min-width: 30px; text-align: center; padding: 5px 8px; }
 
-  /* 赛事类型筛选：紧凑胶囊，与日期控件同排 */
   .chips { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; flex-wrap: nowrap; }
   .chip {
     display: inline-flex; align-items: center; gap: 4px;
-    padding: 3px 9px; border-radius: 999px; font-size: 12px; line-height: 1.5;
-    border: 1px solid var(--border); background: #111722; color: var(--muted);
+    padding: 4px 11px; border-radius: 999px; font-size: 12px; line-height: 1.5;
+    border: 1px solid var(--border); background: transparent; color: var(--muted);
     cursor: pointer; font-family: inherit; transition: all .15s; white-space: nowrap;
   }
-  .chip:hover { border-color: #33445c; color: #c3ccdb; }
-  .chip em { font-style: normal; font-size: 10.5px; opacity: .75; }
-  .chip.on { border-color: #2f5b8f; background: #16233a; color: #cfe4ff; }
-  .chip.on em { opacity: .95; color: #9ec7f5; }
+  .chip:hover { border-color: #c4b8a6; color: var(--text); }
+  .chip em { font-style: normal; font-size: 10.5px; opacity: .8; }
+  .chip.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+  .chip.on em { opacity: .85; color: #f4f0e6; }
   #btnFilter {
     display: none; align-items: center; gap: 5px;
-    background: var(--card); color: #c3ccdb; border: 1px solid var(--border);
-    border-radius: 7px; padding: 3px 9px; font-size: 12px;
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 11px; font-size: 12px;
     cursor: pointer; font-family: inherit; line-height: 1.6;
   }
   #btnFilter .caret { font-size: 9px; opacity: .7; }
-  #btnFilter.on { border-color: #2f5b8f; background: #16233a; color: #cfe4ff; }
+  #btnFilter.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 
-  /* 第二行：数据快照时间（显著） + 赛季统计（小字辅助） + 赛季选择 */
   .tb-sub {
     display: flex; align-items: center; gap: 10px;
-    padding: 2px 16px 6px; font-size: 11.5px; color: var(--muted);
+    padding: 0 18px 8px; font-size: 12px; color: var(--muted);
     flex-wrap: wrap; line-height: 1.7;
   }
-  .snap { display: inline-flex; align-items: center; gap: 5px; color: #b3bccb; white-space: nowrap; }
+  .snap { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; }
   .snap .dot2 { width: 6px; height: 6px; border-radius: 50%; background: var(--win); display: inline-block; }
-  .snap b { color: #eef1f6; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .snap .age { color: #6f7a8c; }
-  .tb-sub .sep2 { color: #39414f; }
+  .snap b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .snap .age { color: #8a8176; }
+  .tb-sub .sep2 { color: #c4b8a6; }
   .statline {
-    font-size: 11.5px; color: #7b8496; line-height: 1.7;
+    font-size: 12px; color: var(--muted); line-height: 1.7;
     flex: 1 1 200px; min-width: 0;
   }
-  .statline b { color: #cfd7e3; font-weight: 600; }
+  .statline b { color: var(--text); font-weight: 600; }
   .statline .w { color: var(--win); }
   .statline .l { color: var(--lose); }
   #seasonSelect {
-    background: #111722; color: #a9b4c6; border: 1px solid var(--border);
-    border-radius: 6px; padding: 2px 6px; font-size: 11.5px;
-    font-family: inherit; color-scheme: dark; cursor: pointer;
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 8px; font-size: 12px;
+    font-family: inherit; color-scheme: light; cursor: pointer;
     flex: 0 0 auto;
   }
-  main { max-width: 880px; margin: 0 auto; padding: 12px 18px 44px; }
+  main { max-width: 1040px; margin: 0 auto; padding: 18px 20px 48px; }
 
-  /* ---------- 右上角日期选择（日期框 + 月历浮层） ---------- */
   .date-wrap { position: relative; display: inline-flex; }
   .date-btn {
     display: inline-flex; align-items: center; gap: 7px;
     background: var(--card); color: var(--text);
-    border: 1px solid var(--border); border-radius: 7px;
-    padding: 4px 10px; font-size: 12.5px; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 5px 12px; font-size: 12.5px; cursor: pointer;
     font-family: inherit; font-variant-numeric: tabular-nums;
     transition: background .15s, border-color .15s; line-height: 1.5;
   }
   .date-btn:hover { background: var(--card2); }
-  .date-btn.open { border-color: #2f5b8f; background: #16233a; color: #cfe4ff; }
+  .date-btn.open { border-color: var(--ink); background: var(--ink); color: var(--paper); }
   .date-btn .caret { font-size: 10px; opacity: .75; }
   .date-pop {
     position: absolute; top: calc(100% + 8px); right: 0; z-index: 45;
-    width: 272px; background: #10151d;
-    border: 1px solid #2b3546; border-radius: 12px;
-    padding: 12px 13px 10px;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, .55);
+    width: 280px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px 14px 12px;
+    box-shadow: 0 18px 40px rgba(28, 25, 21, 0.12);
   }
   .dp-head {
     display: flex; align-items: center; justify-content: space-between;
-    font-size: 13px; color: #c3ccdb; margin-bottom: 8px;
+    font-size: 13px; color: var(--text); margin-bottom: 8px;
   }
-  .dp-head span { font-weight: 600; letter-spacing: .5px; }
+  .dp-head span { font-weight: 600; letter-spacing: .3px; }
   .dp-head button {
-    background: #111722; border: 1px solid var(--border); color: var(--muted);
-    border-radius: 6px; width: 26px; height: 24px; cursor: pointer; font-family: inherit;
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 999px; width: 28px; height: 26px; cursor: pointer; font-family: inherit;
     font-size: 13px; line-height: 1;
   }
   .dp-head button:hover { color: var(--text); background: var(--card2); }
   .dp-week, .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-  .dp-week span { text-align: center; font-size: 11px; color: #5d6675; padding-bottom: 4px; }
+  .dp-week span { text-align: center; font-size: 11px; color: #8a8176; padding-bottom: 4px; }
   .dp-day {
-    position: relative; min-height: 38px; border-radius: 7px;
+    position: relative; min-height: 38px; border-radius: 8px;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     font-size: 12px; border: 1px solid transparent; background: transparent;
     font-family: inherit; padding: 0;
   }
-  .dp-day.nogame { color: #7b8697; cursor: pointer; }
-  .dp-day.nogame:hover { background: #161d28; border-color: #2a3648; color: #c9cfda; }
+  .dp-day.nogame { color: #8a8176; cursor: pointer; }
+  .dp-day.nogame:hover { background: #f7f1e6; border-color: var(--border); color: var(--text); }
   .dp-day.has {
-    color: #e6e8ee; background: #141d2b; border-color: #2b4a6f; cursor: pointer;
+    color: var(--text); background: #f6efe4; border-color: #e4d3c4; cursor: pointer;
   }
-  .dp-day.has:hover { background: #1a2739; border-color: #3b6b9f; }
-  .dp-day.today { box-shadow: inset 0 0 0 1px #33445c; }
-  .dp-day.sel { outline: 1px solid #f5f7fa; outline-offset: -1px; background: #1d2837; }
-  .dp-day .cc { font-size: 9.5px; color: #9ec7f5; margin-top: 1px; line-height: 1; }
-  .dp-tip { font-size: 11px; color: #4d5566; margin-top: 9px; line-height: 1.6; }
+  .dp-day.has:hover { background: #f3e4d6; border-color: #d7bba8; }
+  .dp-day.today { box-shadow: inset 0 0 0 1px var(--accent); }
+  .dp-day.sel { outline: 1px solid var(--ink); outline-offset: -1px; background: #efe4d4; }
+  .dp-day .cc { font-size: 9.5px; color: var(--accent); margin-top: 1px; line-height: 1; }
+  .dp-tip { font-size: 11px; color: #8a8176; margin-top: 9px; line-height: 1.6; }
 
-  /* ---------- 比赛卡：内容区最上方，紧凑版，赛事类型只在右上角做小角标 ---------- */
   .match-card {
     position: relative;
-    background: linear-gradient(135deg, #1a212c 0%, #12161f 100%);
-    border: 1px solid var(--border); border-radius: 12px;
-    padding: 12px 18px 10px; margin: 0 0 14px;
+    background: var(--card);
+    border: 1px solid var(--border); border-radius: 18px;
+    padding: 18px 20px 14px; margin: 0 0 16px;
     display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    box-shadow: 0 12px 32px rgba(28, 25, 21, 0.05);
   }
   .match-empty {
-    background: var(--card); border: 1px dashed var(--border); border-radius: 12px;
-    padding: 22px; text-align: center; color: var(--muted); margin-bottom: 14px;
+    background: var(--card); border: 1px dashed var(--border); border-radius: 18px;
+    padding: 22px; text-align: center; color: var(--muted); margin-bottom: 16px;
     font-size: 13px; line-height: 1.9;
   }
-  .match-empty .mini { color: var(--pending); }
-  /* 赛事类型角标：绝对定位在右上角，不占行、不撑高卡片 */
+  .match-empty .mini { color: var(--accent); }
   .mc-tags {
-    position: absolute; top: 7px; right: 10px;
+    position: absolute; top: 10px; right: 12px;
     display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end;
     max-width: 55%; pointer-events: none;
   }
   .tag {
-    font-size: 10px; line-height: 1.4; padding: 0 6px; border-radius: 5px;
-    border: 1px solid #2f3a4b; color: #8b96a8; background: rgba(18,24,33,.9);
+    font-size: 10px; line-height: 1.4; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--muted); background: rgba(255, 253, 248, 0.92);
     pointer-events: auto;
   }
-  .tag.cup { border-color: #6c4526; background: #2a1f14; color: #e0a86a; }
-  .tag.po { border-color: #3b3a6b; background: #1c1c30; color: #a8a8f0; }
+  .tag.cup { border-color: #e7c4b8; background: #f8eee8; color: var(--accent); }
+  .tag.po { border-color: #d7c7ef; background: #f4eef8; color: #5b3d86; }
   .mc-team { display: flex; align-items: center; gap: 10px; min-width: 150px; }
-  .mc-team img { width: 36px; height: 36px; object-fit: contain; }
-  .mc-team .name { font-size: 16px; font-weight: 600; line-height: 1.3; }
+  .mc-team img { width: 40px; height: 40px; object-fit: contain; }
+  .mc-team .name {
+    font-family: "Iowan Old Style", Palatino, "Songti SC", "Noto Serif SC", serif;
+    font-size: 20px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em;
+  }
   .mc-center { text-align: center; flex: 1; min-width: 140px; }
-  .mc-vs { font-size: 12px; color: var(--muted); letter-spacing: .5px; margin-bottom: 2px; }
-  .mc-score { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
-  .mc-status { font-size: 12.5px; color: var(--pending); margin-top: 2px; }
+  .mc-vs { font-size: 12px; color: var(--muted); letter-spacing: .4px; margin-bottom: 2px; }
+  .mc-score {
+    font-family: "Iowan Old Style", Palatino, "Songti SC", serif;
+    font-size: 40px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+  .mc-status { font-size: 12.5px; color: var(--accent); margin-top: 2px; }
   .mc-status.done { color: var(--muted); }
   .mc-time { font-size: 11.5px; color: var(--muted); }
 
   .mc-links {
     display: flex; align-items: center; justify-content: center;
-    gap: 8px; flex-wrap: wrap; margin-top: 9px;
-    padding-top: 9px; border-top: 1px dashed #263041;
+    gap: 8px; flex-wrap: wrap; margin-top: 10px;
+    padding-top: 10px; border-top: 1px dashed var(--border);
   }
   .vid-btn {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: 12.5px; line-height: 1;
-    padding: 6px 12px; border-radius: 999px; text-decoration: none;
-    border: 1px solid #2b4a6f; background: #16233a; color: #9ec7f5;
+    padding: 7px 13px; border-radius: 999px; text-decoration: none;
+    border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
     transition: background .15s, border-color .15s, color .15s;
     white-space: nowrap;
   }
-  .vid-btn:hover { background: #1c2f4d; border-color: #3b6b9f; color: #cfe4ff; }
-  .vid-btn.hl { border-color: #3a4a2f; background: #1b2416; color: #a8d48a; }
-  .vid-btn.hl:hover { background: #24301c; border-color: #54703b; color: #c8ecab; }
+  .vid-btn:hover { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+  .vid-btn.hl { border-color: #c9d7be; background: #f3f7ef; color: #1b7a43; }
+  .vid-btn.hl:hover { background: #e5f0df; border-color: #1b7a43; color: #145c32; }
   .vid-btn .ico { font-size: 10px; opacity: .9; }
   .vid-btn .pay {
-    font-size: 10px; padding: 2px 5px; border-radius: 4px;
-    background: #4a2f1a; color: #e0a86a; border: 1px solid #6c4526;
+    font-size: 10px; padding: 2px 5px; border-radius: 999px;
+    background: #f8eee8; color: var(--accent); border: 1px solid #e7c4b8;
   }
-  .mc-nolink { font-size: 12px; color: #5a6375; }
+  .mc-nolink { font-size: 12px; color: #8a8176; }
 
-  /* ---------- 对阵路线图 ---------- */
   .br-summary {
-    background: #141d2b; border: 1px solid #2b4a6f; border-radius: 10px;
-    padding: 10px 14px; font-size: 13px; color: #cfe4ff; margin-bottom: 10px;
+    background: #f8eee8; border: 1px solid #e7c4b8; border-radius: 14px;
+    padding: 12px 14px; font-size: 13px; color: var(--text); margin-bottom: 10px;
     line-height: 1.6;
   }
   .bracket { display: flex; flex-direction: column; gap: 10px; }
   .br-round {
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    padding: 13px 16px; position: relative;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px 16px; position: relative;
   }
   .br-round::before {
     content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px;
-    border-radius: 2px; background: #2b4a6f;
+    border-radius: 2px; background: #e7c4b8;
   }
-  .br-round.final::before { background: #8a6a2f; }
+  .br-round.final::before { background: var(--accent); }
   .br-head {
     display: flex; align-items: center; justify-content: space-between;
     gap: 10px; flex-wrap: wrap; margin-bottom: 6px;
@@ -241,86 +260,88 @@
   .br-opp { font-size: 12.5px; color: var(--muted); margin-bottom: 9px; }
   .br-games { display: flex; gap: 6px; flex-wrap: wrap; }
   .gm {
-    font-size: 11.5px; padding: 4px 8px; border-radius: 6px;
-    border: 1px solid var(--border); background: #111722; color: #8b93a3;
+    font-size: 11.5px; padding: 4px 8px; border-radius: 999px;
+    border: 1px solid var(--border); background: #f7f1e6; color: var(--muted);
     white-space: nowrap;
   }
-  .gm.win { border-color: #2b5a3c; background: #101c15; color: #8ee0aa; }
-  .gm.lose { border-color: #5a2b2b; background: #1c1213; color: #f0a0a0; }
+  .gm.win { border-color: #b7d7c4; background: #eef6f1; color: var(--win); }
+  .gm.lose { border-color: #e7c4b8; background: #f8eee8; color: var(--lose); }
   .bracket-empty {
-    background: var(--card); border: 1px dashed var(--border); border-radius: 12px;
+    background: var(--card); border: 1px dashed var(--border); border-radius: 16px;
     padding: 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.9;
   }
 
   .section-title {
-    font-size: 14px; font-weight: 600; color: var(--muted);
-    margin: 24px 0 12px; display: flex; align-items: center; gap: 8px;
+    font-family: "Iowan Old Style", Palatino, "Songti SC", "Noto Serif SC", serif;
+    font-size: 22px; font-weight: 500; color: var(--text); letter-spacing: -0.03em;
+    margin: 28px 0 12px; display: flex; align-items: baseline; gap: 8px;
   }
-  .section-title::before { content: ""; width: 4px; height: 14px; background: var(--accent); border-radius: 2px; }
-  .section-title .sub2 { font-size: 11.5px; color: #5d6675; font-weight: 400; }
+  .section-title::before { content: none; }
+  .section-title .sub2 { font-family: "Segoe UI", "PingFang SC", sans-serif; font-size: 12px; color: var(--muted); font-weight: 400; }
 
-  .news-filter-label { display: block; font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+  .news-filter-label { display: block; font-size: 12px; color: var(--muted); margin: 2px 0 8px; letter-spacing: .04em; }
   .news-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
-  .news-filters input { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 13px; outline: none; }
-  .news-filters input:focus { border-color: var(--highlight); box-shadow: 0 0 0 2px rgba(100,160,255,.15); }
+  .news-filters input { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 13px; outline: none; }
+  .news-filters input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(154, 52, 18, .12); }
   .news-filter-actions { display: flex; justify-content: space-between; align-items: center; min-height: 24px; margin: -3px 0 8px; }
   #newsSearchCount { color: var(--muted); font-size: 11px; white-space: nowrap; }
-  #clearNewsFilters { border: 0; background: transparent; color: var(--highlight); cursor: pointer; font: inherit; font-size: 11px; padding: 3px 5px; }
+  #clearNewsFilters { border: 0; background: transparent; color: var(--accent); cursor: pointer; font: inherit; font-size: 12px; padding: 3px 5px; }
   #clearNewsFilters:hover { text-decoration: underline; }
-  .snap.fresh { color: #8bd6a5; } .snap.stale { color: #e5c474; } .snap.old { color: #ef9a8e; }
+  .snap.fresh { color: var(--win); } .snap.stale { color: #8a5a12; } .snap.old { color: var(--lose); }
   .snap .fresh-state { font-weight: 600; margin-left: 5px; }
   .news-item {
-    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-    padding: 13px 16px; margin-bottom: 10px; transition: background .15s;
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 10px; transition: background .15s, border-color .15s;
   }
-  .news-item:hover { background: var(--card2); }
+  .news-item:hover { background: #fff; border-color: #c4b8a6; }
   .news-item a {
-    color: var(--text); text-decoration: none; font-size: 15px; line-height: 1.5;
+    color: var(--text); text-decoration: none; font-size: 15.5px; line-height: 1.5;
     display: block;
   }
-  .news-item a:hover { color: var(--highlight); }
+  .news-item a:hover { color: var(--accent); }
   .news-meta { display: flex; gap: 10px; align-items: center; margin-top: 6px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-  .news-meta .file { opacity: .55; font-size: 11px; }
+  .news-meta .file { opacity: .7; font-size: 11px; }
   .news-empty {
-    background: var(--card); border: 1px dashed var(--border); border-radius: 10px;
+    background: var(--card); border: 1px dashed var(--border); border-radius: 14px;
     padding: 32px 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.9;
   }
-  /* ---------- 新闻栏 + 右栏伤病提醒：仅这一行并排，伤病面板高度随内容结束 ---------- */
   [hidden] { display: none !important; }
   .news-layout {
-    display: grid; grid-template-columns: minmax(0, 1fr) 286px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 300px;
     gap: 18px; align-items: start;
   }
   .col-news { min-width: 0; }
-  /* 不加 position:sticky：滚动时不跟随，内容结束即结束 */
   .col-side { align-self: start; min-width: 0; }
   .panel {
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    padding: 13px 14px 14px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px 14px 16px;
+    box-shadow: 0 10px 28px rgba(28, 25, 21, 0.04);
   }
   .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .panel-title { font-size: 13.5px; font-weight: 600; }
-  .panel-src { font-size: 11px; color: #5d6675; }
+  .panel-title {
+    font-family: "Iowan Old Style", Palatino, "Songti SC", serif;
+    font-size: 18px; font-weight: 500;
+  }
+  .panel-src { font-size: 11px; color: #8a8176; }
   .panel-note { font-size: 11.5px; color: var(--muted); line-height: 1.7; margin-top: 6px; }
-  .panel-note.warn { color: #d8b06a; }
+  .panel-note.warn { color: #8a5a12; }
   .inj-timeline { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
-  .inj-timeline > summary { cursor: pointer; color: var(--highlight); font-size: 12px; }
+  .inj-timeline > summary { cursor: pointer; color: var(--accent); font-size: 12px; }
   .inj-timeline-row { font-size: 11px; color: var(--muted); line-height: 1.65; margin-top: 5px; }
-  .inj-timeline-source { color: #788396; }
-  /* 说明/时效默认折叠，点击才展开；summary 只占一行小字 */
+  .inj-timeline-source { color: #8a8176; }
   .panel-det { margin-top: 9px; }
   .panel-det > summary {
     list-style: none; cursor: pointer; user-select: none;
-    font-size: 11px; color: #5d6675; padding: 3px 0;
+    font-size: 11px; color: #8a8176; padding: 3px 0;
     display: flex; align-items: center; gap: 4px;
   }
   .panel-det > summary::-webkit-details-marker { display: none; }
   .panel-det > summary::before { content: '▸'; font-size: 9px; }
   .panel-det[open] > summary::before { content: '▾'; }
-  .panel-det > summary:hover { color: #8b96a8; }
-  .panel-det .panel-note { margin-top: 5px; padding-top: 6px; border-top: 1px dashed #263041; }
+  .panel-det > summary:hover { color: var(--text); }
+  .panel-det .panel-note { margin-top: 5px; padding-top: 6px; border-top: 1px dashed var(--border); }
   .inj-match {
-    font-size: 12px; font-weight: 600; color: #cfe4ff; margin: 11px 0 7px;
+    font-size: 12px; font-weight: 600; color: var(--text); margin: 11px 0 7px;
     padding-top: 9px; border-top: 1px solid var(--border);
   }
   .inj-team { margin-bottom: 9px; }
@@ -332,24 +353,23 @@
   .inj-item { font-size: 11.5px; line-height: 1.5; padding: 4px 0; }
   .inj-player { color: var(--text); }
   .inj-tag {
-    display: inline-block; font-size: 10px; padding: 0 5px; border-radius: 4px;
-    margin-left: 5px; background: #241a1a; color: #f0a0a0; border: 1px solid #5a2b2b;
+    display: inline-block; font-size: 10px; padding: 0 6px; border-radius: 999px;
+    margin-left: 5px; background: #f8eee8; color: var(--lose); border: 1px solid #e7c4b8;
     white-space: nowrap;
   }
-  .inj-tag.dtd { background: #241f13; color: #e2c07a; border-color: #5a4a2b; }
+  .inj-tag.dtd { background: #f6edd8; color: #8a5a12; border-color: #e4d2a8; }
   .inj-desc { color: var(--muted); }
-  .inj-desc .ret { color: #6f7a8d; }
-  .inj-desc .inj-since { color: #7c8598; }
+  .inj-desc .ret { color: #8a8176; }
+  .inj-desc .inj-since { color: #8a8176; }
   .inj-empty { font-size: 11.5px; color: var(--muted); line-height: 1.8; margin-top: 8px; }
-  .inj-empty .inj-fold { display: block; color: #6a7383; }
-  .inj-empty a { color: var(--highlight); }
+  .inj-empty .inj-fold { display: block; color: #8a8176; }
+  .inj-empty a { color: var(--accent); }
 
-  /* ---------- 新闻三段分栏 ---------- */
   .news-group, .news-flat { margin-bottom: 16px; }
   .ng-window {
-    font-size: 11.5px; color: #7b8494; background: rgba(255,255,255,.02);
-    border: 1px dashed var(--border); border-radius: 8px;
-    padding: 7px 10px; margin-bottom: 12px; line-height: 1.7;
+    font-size: 11.5px; color: var(--muted); background: rgba(255, 253, 248, .7);
+    border: 1px dashed var(--border); border-radius: 12px;
+    padding: 8px 12px; margin-bottom: 12px; line-height: 1.7;
   }
   .ng-head {
     display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
@@ -357,33 +377,32 @@
   }
   .ng-title { font-size: 13.5px; font-weight: 600; }
   .ng-cnt { font-size: 11.5px; color: var(--muted); }
-  .ng-hint { font-size: 11px; color: #5d6675; flex: 1 1 100%; }
+  .ng-hint { font-size: 11px; color: #8a8176; flex: 1 1 100%; }
   .ng-empty {
-    background: rgba(255,255,255,.015); border: 1px dashed var(--border); border-radius: 8px;
-    padding: 12px; text-align: center; color: #59616f; font-size: 12px;
+    background: rgba(255, 253, 248, .5); border: 1px dashed var(--border); border-radius: 12px;
+    padding: 12px; text-align: center; color: #8a8176; font-size: 12px;
   }
 
   footer {
-    text-align: center; color: #4d5566; font-size: 11px;
-    padding: 20px 18px 34px; line-height: 1.9;
+    text-align: center; color: #8a8176; font-size: 12px;
+    padding: 8px 18px 40px; line-height: 1.9;
   }
   footer .row { display: block; }
+  footer a { color: var(--accent); }
 
-  /* 中窄屏：赛事类型收进折叠入口，日期控件保持同行；统计行换成小字独占一行 */
   @media (max-width: 1000px) {
-    /* 窄屏：新闻与伤病栏改单列，伤病栏排到新闻下方 */
     .news-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   }
 
   @media (max-width: 860px) {
-    .tb-main { padding: 6px 10px; gap: 6px; }
-    .brand { font-size: 14px; }
+    .tb-main { padding: 8px 12px; gap: 6px; }
+    .brand { font-size: 17px; }
     #btnFilter { display: inline-flex; }
     .chips { display: none; order: 9; width: 100%; flex-wrap: wrap; padding: 2px 0 4px; gap: 5px; }
     .tb-main.chips-open .chips, header.chips-open .chips { display: flex; }
-    .tb-sub { padding: 2px 10px 6px; font-size: 11px; gap: 7px; }
+    .tb-sub { padding: 2px 12px 8px; font-size: 11px; gap: 7px; }
     .tb-sub .statline { order: 5; flex: 1 1 100%; width: 100%; }
-    main { padding: 10px 12px 40px; }
+    main { padding: 12px 12px 40px; }
     .match-card { margin-bottom: 12px; }
   }
 
@@ -399,42 +418,40 @@
     .tb-sub .snap { flex: 1 1 100%; }
     .tb-sub .sep2 { display: none; }
     #seasonSelect { margin-left: auto; }
-    .tb-main { padding: 6px 8px; gap: 5px; }
-    .brand { font-size: 13.5px; }
+    .tb-main { padding: 8px 10px; gap: 5px; }
+    .brand { font-size: 16px; }
     .brand .sub { display: none; }
     .tb-right { gap: 4px; }
-    .tb-right button, .date-btn, #btnFilter { padding: 3px 7px; font-size: 11.5px; }
+    .tb-right button, .date-btn, #btnFilter { padding: 4px 9px; font-size: 12px; }
     .date-btn { gap: 5px; }
-    main { padding: 10px 12px 40px; }
-    .tb-sub { padding: 2px 8px 6px; font-size: 10.5px; gap: 6px; }
-    .statline { font-size: 10.5px; }
-    #seasonSelect { font-size: 10.5px; }
-    .chip { font-size: 11.5px; padding: 3px 8px; }
-    .match-card { padding: 11px 12px 9px; gap: 10px; }
+    main { padding: 12px 12px 40px; }
+    .tb-sub { padding: 2px 10px 8px; font-size: 11px; gap: 6px; }
+    .statline { font-size: 11px; }
+    #seasonSelect { font-size: 11px; }
+    .chip { font-size: 12px; padding: 4px 10px; }
+    .match-card { padding: 14px 12px 12px; gap: 10px; }
     .mc-team { min-width: 0; flex: 1 1 40%; }
-    .mc-team .name { font-size: 15px; }
-    .mc-team img { width: 30px; height: 30px; }
+    .mc-team .name { font-size: 17px; }
+    .mc-team img { width: 32px; height: 32px; }
     .mc-center { order: 3; width: 100%; flex: 1 1 100%; }
-    .mc-score { font-size: 28px; }
-    /* 窄屏角标：右上角会压到对手队名，改为与卡片同宽的顶部小行 */
-    .mc-tags { position: static; max-width: none; justify-content: flex-start; order: 0; }
-    /* 窄屏：浮层改为贴边固定宽度自适应，避免超出视口 */
+    .mc-score { font-size: 34px; }
+    .mc-tags { position: static; max-width: none; justify-content: flex-start; order: 0; flex: 1 1 100%; margin: 0 0 10px; }
     .date-pop {
       position: fixed; left: 8px; right: 8px; width: auto;
-      top: 62px; max-width: 340px; margin: 0 auto;
+      top: 72px; max-width: 340px; margin: 0 auto;
       max-height: 70vh; overflow-y: auto;
     }
     .dp-day { min-height: 34px; font-size: 11px; }
-    .br-round { padding: 11px 13px; }
+    .br-round { padding: 12px 13px; }
     .br-round-name { font-size: 13px; }
-    .news-item a { font-size: 14px; }
+    .news-item a { font-size: 15px; }
   }
 </style>
 </head>
 <body>
 <header id="topbar">
   <div class="tb-main">
-    <div class="brand"><span class="dot"></span>马刺新闻雷达<span class="sub">SPURS NEWS RADAR</span></div>
+    <div class="brand"><a class="brand-home" href="/">主页</a><span class="dot"></span>马刺新闻雷达<span class="sub">SPURS</span></div>
     <button id="btnFilter" aria-expanded="false" aria-controls="stageChips"
             title="展开 / 收起赛事类型筛选">赛事类型<span class="caret">▾</span></button>
     <div class="chips" id="stageChips"></div>
@@ -751,7 +768,7 @@
       (parts.length ? parts.join(' · ') : '所选赛事类型暂无比赛');
     var el = document.getElementById('seasonStat');
     if (sp.cup.length) {
-      html += ' · <span style="color:#e0a86a">NBA杯决赛 ' + sp.cup.length +
+      html += ' · <span style="color:#9a3412">NBA杯决赛 ' + sp.cup.length +
         ' 场（不计入常规赛战绩）</span>';
       el.title = 'NBA杯决赛（不计入常规赛战绩）：' + sp.cup.map(cupBrief).join('；');
     } else {
@@ -1111,7 +1128,7 @@
     // 跨 12 小时窗口后会出现跨日新闻，日期与时分都要完整显示
     var when = isNaN(ts) ? (it.date || '') : dtFull(ts);
     var meta = '<span>' + esc(when) + '</span><span>·</span><span>直播吧</span>';
-    if (!it.post_time) { meta += '<span style="color:#a98b52">· 发布时间未知</span>'; }
+    if (!it.post_time) { meta += '<span style="color:#8a5a12">· 发布时间未知</span>'; }
     return '<div class="news-item"><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' +
       esc(it.title) + '</a><div class="news-meta">' + meta + '</div></div>';
   }

@@ -93,17 +93,28 @@ jobs:
           echo "Failed to push spurs/data/spurs.db."
           exit 1
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
       - name: Assemble the Pages site
         run: |
-          mkdir -p _site
-          cp spurs/index.html spurs/data.js _site/
-          test -s _site/index.html
-          test -s _site/data.js
+          npm ci
+          npx astro build
+          mkdir -p dist/spurs
+          cp spurs/index.html spurs/data.js dist/spurs/
+          test -s dist/index.html
+          test -s dist/spurs/index.html
+          test -s dist/spurs/data.js
+          grep -q '重新开始' dist/index.html
+          grep -q 'referrerpolicy="no-referrer"' dist/spurs/index.html
 
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: _site
+          path: dist
 
   deploy:
     needs: build
