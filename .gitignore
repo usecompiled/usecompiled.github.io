@@ -3,5 +3,6 @@ dist
 .astro
 _site
 site/data.js
+site/archive.js
 site/index.html
 site/__pycache__/
