@@ -108,6 +108,8 @@
     flex: 1 1 200px; min-width: 0;
   }
   .statline b { color: var(--text); font-weight: 600; }
+  .cup-note { color: var(--accent); }
+  .news-notime { color: #8a5a12; }
   .statline .w { color: var(--win); }
   .statline .l { color: var(--lose); }
   #seasonSelect {
@@ -495,7 +497,7 @@
     .gm { background: #2c2722; }
     .gm.win { border-color: #2f5a40; background: #1a2b22; color: #8ee0aa; }
     .gm.lose { border-color: #6b4334; background: #3a261c; color: #f0a39a; }
-    .snap.stale { color: #e2c07a; }
+    .snap.stale, .news-notime { color: #e2c07a; }
     .news-item:hover { background: #2a2622; border-color: #5a5046; }
     .panel-note.warn { color: #e2c07a; }
     .inj-tag { background: #3a261c; color: #f0a39a; border-color: #6b4334; }
@@ -825,7 +827,7 @@
       (parts.length ? parts.join(' · ') : '所选赛事类型暂无比赛');
     var el = document.getElementById('seasonStat');
     if (sp.cup.length) {
-      html += ' · <span style="color:#9a3412">NBA杯决赛 ' + sp.cup.length +
+      html += ' · <span class="cup-note">NBA杯决赛 ' + sp.cup.length +
         ' 场（不计入常规赛战绩）</span>';
       el.title = 'NBA杯决赛（不计入常规赛战绩）：' + sp.cup.map(cupBrief).join('；');
     } else {
@@ -1212,7 +1214,11 @@
     if (!added) { return 0; }
     newsTimeIndex = null;
     NEWS_OWNER_KEY = '';
-    if (state.date) { apply(state.date); }
+    // 只补新闻列表。整页 apply 会重画伤病面板，把用户已经展开的说明收起来。
+    if (state.date) {
+      renderNews(state.date, (gamesOn(state.date)[0] || null));
+      applyNewsSearch();
+    }
     return added;
   }
   function newsKeywords(game) {
@@ -1234,7 +1240,7 @@
     // 跨 12 小时窗口后会出现跨日新闻，日期与时分都要完整显示
     var when = isNaN(ts) ? (it.date || '') : dtFull(ts);
     var meta = '<span>' + esc(when) + '</span><span>·</span><span>直播吧</span>';
-    if (!it.post_time) { meta += '<span style="color:#8a5a12">· 发布时间未知</span>'; }
+    if (!it.post_time) { meta += '<span class="news-notime">· 发布时间未知</span>'; }
     return '<div class="news-item"><a href="' + esc(it.url) + '" target="_blank" rel="noopener">' +
       esc(it.title) + '</a><div class="news-meta">' + meta + '</div></div>';
   }

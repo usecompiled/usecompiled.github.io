@@ -672,17 +672,47 @@ def _schedule_chunks(start, end):
         s = ce + timedelta(days=1)
 
 
+def season_schedule_complete(conn, season, end_d):
+    """赛季已经结束，且库里的赛程看起来是完整终场，才允许以后跳过。
+
+    未完赛、场次太少、最后一场早于结束年 4 月，或常规赛期间出现超过 21 天的空洞
+    （某一段请求失败），都不算完整，下次还会再抓。
+    """
+    row = conn.execute(
+        """SELECT COUNT(*) n,
+                  SUM(CASE WHEN finished=0 THEN 1 ELSE 0 END) open_n,
+                  MAX(match_date) last_d
+           FROM matches WHERE season=?""",
+        (season,)).fetchone()
+    n = row['n'] or 0
+    open_n = row['open_n'] or 0
+    last_d = row['last_d'] or ''
+    if n < FROZEN_SEASON_MIN_GAMES or open_n or last_d < '%d-04-01' % end_d.year:
+        return False
+    dates = [r[0] for r in conn.execute(
+        'SELECT match_date FROM matches WHERE season=? ORDER BY match_date', (season,))]
+    prev = None
+    for day in dates:
+        if prev:
+            gap = (datetime.strptime(day, '%Y-%m-%d') - datetime.strptime(prev, '%Y-%m-%d')).days
+            # 夏季联赛到常规赛之间的空档是正常的；10 月之后再出现长空档就是缺段
+            if gap > 21 and prev >= '%d-10-01' % (end_d.year - 1):
+                return False
+        prev = day
+    return True
+
+
 def seasons_to_refresh(conn, ranges, today=None):
-    """已经结束、并且库里场次够多的赛季不再请求。当前赛季和库里还空着的赛季照常抓。"""
+    """已经结束、并且库里赛程完整的赛季不再请求。当前赛季和还不完整的赛季照常抓。"""
     today = today or bj_today()
     keep = []
     for season, start, end in ranges:
         end_d = datetime.strptime(end, '%Y-%m-%d').date()
-        count = conn.execute(
-            'SELECT COUNT(*) c FROM matches WHERE season=?', (season,)
-        ).fetchone()['c']
-        if end_d < today and count >= FROZEN_SEASON_MIN_GAMES:
-            log('  [跳过] %s 已结束，库内已有 %d 场，不再重抓赛程' % (season, count))
+        if end_d < today and season_schedule_complete(conn, season, end_d):
+            count = conn.execute(
+                'SELECT COUNT(*) c FROM matches WHERE season=?', (season,)
+            ).fetchone()['c']
+            log('  [跳过] %s 已结束且赛程完整（%d 场），不再重抓' % (season, count))
             continue
         keep.append((season, start, end))
     return keep
