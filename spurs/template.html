@@ -877,11 +877,12 @@
       scoreHtml = 'VS';
       statusHtml = '<div class="mc-status">未开赛</div>';
     }
-    var oppBadge = g.badge ? '<img src="' + esc(g.badge) + '" alt="">' : '';
+    // 腾讯徽标对带 Referer 的请求返回 403，github.io 页面默认会带上本站来源。
+    var oppBadge = g.badge ? '<img referrerpolicy="no-referrer" src="' + esc(g.badge) + '" alt="">' : '';
     return '<div class="match-card">' +
         tagsHtml(g) +
         '<div class="mc-team">' +
-          '<img src="https://sports3.gtimg.com/NBAteamLogo/SanAntonioSpurs.png" alt="">' +
+          '<img referrerpolicy="no-referrer" src="https://sports3.gtimg.com/NBAteamLogo/SanAntonioSpurs.png" alt="">' +
           '<div><div class="name">马刺</div>' +
           '<div class="mc-time">' + (g.home_away === '主' ? '主场' : '客场') + '</div></div>' +
         '</div>' +
