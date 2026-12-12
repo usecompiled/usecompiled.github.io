@@ -49,7 +49,9 @@ OUTPUT = os.path.join(BASE_DIR, 'index.html')
 # 数据外置：index.html 只留模板，数据由同目录的 data.js 以 <script src> 方式加载
 # （file:// 下 script 标签可正常读取本地文件，fetch/XHR 则会被浏览器拦截）
 DATA_JS = os.path.join(BASE_DIR, 'data.js')
+ARCHIVE_JS = os.path.join(BASE_DIR, 'archive.js')
 DATA_JS_GLOBAL = '__SPURS_DATA__'
+ARCHIVE_JS_GLOBAL = '__SPURS_NEWS_ARCHIVE__'
 DATA_DIR = os.path.join(BASE_DIR, 'data')
 DB_PATH = os.path.join(DATA_DIR, 'spurs.db')
 
@@ -62,6 +64,11 @@ REFERER = 'https://sports.qq.com/kbsweb/teams.htm?cid=100000&tid=24'
 
 NEWS_KEEP_DAYS = 10      # 直播吧页面可回溯天数
 SEASONS_BACK = 6         # 默认回溯赛季数（含当前赛季）
+# 赛季结束日已过、且库里已经有这么多场，就视为历史赛季，不再打赛程接口
+FROZEN_SEASON_MIN_GAMES = 70
+SCHEDULE_WORKERS = 4
+# 首屏 data.js 至少带上「当前要展示的那场」开球日前 N 天的新闻，其余进 archive.js
+FEATURED_NEWS_PAD_DAYS = 2
 MAX_VIDEO_FETCH = 900    # 单次运行最多补抓多少场比赛的视频信息
 VIDEO_WORKERS = 8
 # 页面上内联多少天的新闻：新闻只挂到"同一天"的比赛，故与抓取窗口对齐（10 天）
@@ -484,6 +491,24 @@ def season_of(date_str):
     return '%d-%02d' % (y, (y + 1) % 100)
 
 
+def featured_news_cutoff(conn, today, season_now):
+    """首屏新闻从这场开球日再往前留几天，盖住赛前窗口。"""
+    row = conn.execute(
+        """SELECT match_date FROM matches
+           WHERE season=? AND finished=1 AND match_date<=?
+           ORDER BY match_date DESC, start_time DESC LIMIT 1""",
+        (season_now, today.isoformat())).fetchone()
+    anchor = today
+    if row and row['match_date']:
+        try:
+            anchor = datetime.strptime(row['match_date'], '%Y-%m-%d').date()
+        except ValueError:
+            anchor = today
+    if anchor > today:
+        anchor = today
+    return (anchor - timedelta(days=FEATURED_NEWS_PAD_DAYS)).isoformat()
+
+
 def season_ranges(n_back):
     today = bj_today()
     y0 = today.year if today.month >= 7 else today.year - 1
@@ -647,72 +672,140 @@ def _schedule_chunks(start, end):
         s = ce + timedelta(days=1)
 
 
-def fetch_schedule(ranges):
-    """返回 {mid: record}，仅马刺场次。"""
+def season_schedule_complete(conn, season, end_d):
+    """赛季已经结束，且库里的赛程看起来是完整终场，才允许以后跳过。
+
+    未完赛、场次太少、最后一场早于结束年 4 月，或常规赛期间出现超过 21 天的空洞
+    （某一段请求失败），都不算完整，下次还会再抓。
+    """
+    row = conn.execute(
+        """SELECT COUNT(*) n,
+                  SUM(CASE WHEN finished=0 THEN 1 ELSE 0 END) open_n,
+                  MAX(match_date) last_d
+           FROM matches WHERE season=?""",
+        (season,)).fetchone()
+    n = row['n'] or 0
+    open_n = row['open_n'] or 0
+    last_d = row['last_d'] or ''
+    if n < FROZEN_SEASON_MIN_GAMES or open_n or last_d < '%d-04-01' % end_d.year:
+        return False
+    dates = [r[0] for r in conn.execute(
+        'SELECT match_date FROM matches WHERE season=? ORDER BY match_date', (season,))]
+    prev = None
+    for day in dates:
+        if prev:
+            gap = (datetime.strptime(day, '%Y-%m-%d') - datetime.strptime(prev, '%Y-%m-%d')).days
+            # 夏季联赛到常规赛之间的空档是正常的；10 月之后再出现长空档就是缺段
+            if gap > 21 and prev >= '%d-10-01' % (end_d.year - 1):
+                return False
+        prev = day
+    return True
+
+
+def seasons_to_refresh(conn, ranges, today=None):
+    """已经结束、并且库里赛程完整的赛季不再请求。当前赛季和还不完整的赛季照常抓。"""
+    today = today or bj_today()
+    keep = []
+    for season, start, end in ranges:
+        end_d = datetime.strptime(end, '%Y-%m-%d').date()
+        if end_d < today and season_schedule_complete(conn, season, end_d):
+            count = conn.execute(
+                'SELECT COUNT(*) c FROM matches WHERE season=?', (season,)
+            ).fetchone()['c']
+            log('  [跳过] %s 已结束且赛程完整（%d 场），不再重抓' % (season, count))
+            continue
+        keep.append((season, start, end))
+    return keep
+
+
+def _records_from_schedule_payload(payload, season):
     found = {}
-    for season, s, e in ranges:
-        chunk_ok = 0
-        for cs, ce in _schedule_chunks(s, e):
-            url = (SCHEDULE_API + '?startTime=%s&endTime=%s&type=2&columnId=100000'
-                   '&tid=%s&pageIndex=0&pageSize=200' % (cs, ce, SPURS_ID))
-            try:
-                payload = json.loads(http_get(url))
-            except Exception as exc:
-                log('  [跳过] 赛程区间 %s~%s 失败：%s' % (cs, ce, str(exc)[:80]))
+    for day, games in (payload.get('data') or {}).items():
+        for m in games:
+            lid, rid = str(m.get('leftId') or ''), str(m.get('rightId') or '')
+            if lid != SPURS_ID and rid != SPURS_ID:
                 continue
-            if payload.get('code') != 0:
-                log('  [跳过] 赛程区间 %s~%s 返回 code=%s' % (cs, ce, payload.get('code')))
+            if not m.get('leftName') or not m.get('rightName'):
                 continue
-            chunk_ok += 1
-            for day, games in (payload.get('data') or {}).items():
-                for m in games:
-                    lid, rid = str(m.get('leftId') or ''), str(m.get('rightId') or '')
-                    if lid != SPURS_ID and rid != SPURS_ID:
-                        continue
-                    if not m.get('leftName') or not m.get('rightName'):
-                        continue
-                    mid = m.get('mid')
-                    if not mid:
-                        continue
-                    # NBA 发布会（matchType=4）等非比赛记录：不入库
-                    meta = parse_match_meta(m.get('matchDesc'), m.get('matchType'), day)
-                    if meta is None:
-                        continue
-                    is_home = (lid == SPURS_ID)
-                    lg, rg = to_int(m.get('leftGoal')), to_int(m.get('rightGoal'))
-                    # 修复：0-0 不再被当成"已完赛"，以比赛周期为准
-                    period = str(m.get('matchPeriod') or '')
-                    finished = (period == '2') or (str(m.get('livePeriod')) == '2'
-                                                   and period not in ('', '0'))
-                    # 修复：badge 取对手徽标（原三元优先级错误）
-                    away_badge = m.get('leftBadge') or ''
-                    home_badge = m.get('rightBadge') or ''
-                    badge = home_badge if is_home else away_badge
-                    spurs_score = lg if is_home else rg
-                    opp_score = rg if is_home else lg
-                    found[mid] = {
-                        'mid': mid,
-                        'season': season_of(day) or season,
-                        'match_date': day,
-                        'start_time': m.get('startTime') or '',
-                        'match_type': str(m.get('matchType') or ''),
-                        'match_desc': (m.get('matchDesc') or '').strip(),
-                        'stage': meta['stage'],
-                        'is_nba_cup': meta['is_nba_cup'],
-                        'round': meta['round'],
-                        'game_no': meta['game_no'],
-                        'opponent': (m.get('rightName') if is_home else m.get('leftName')) or '',
-                        'home_away': '主' if is_home else '客',
-                        'spurs_score': spurs_score,
-                        'opp_score': opp_score,
-                        'spurs_win': None if not finished else (1 if spurs_score > opp_score else 0),
-                        'badge': badge,
-                        'finished': 1 if finished else 0,
-                        'has_playback': 1 if str(m.get('ifHasPlayback')) == '1' else 0,
-                        'has_highlights': 1 if str(m.get('ifHasHighlights')) == '1' else 0,
-                        'is_pay': 1 if str(m.get('isPay')) == '1' else 0,
-                    }
-        log('  %s：本区间可用 %d 段，累计马刺比赛 %d 场' % (season, chunk_ok, len(found)))
+            mid = m.get('mid')
+            if not mid:
+                continue
+            # NBA 发布会（matchType=4）等非比赛记录：不入库
+            meta = parse_match_meta(m.get('matchDesc'), m.get('matchType'), day)
+            if meta is None:
+                continue
+            is_home = (lid == SPURS_ID)
+            lg, rg = to_int(m.get('leftGoal')), to_int(m.get('rightGoal'))
+            # 修复：0-0 不再被当成"已完赛"，以比赛周期为准
+            period = str(m.get('matchPeriod') or '')
+            finished = (period == '2') or (str(m.get('livePeriod')) == '2'
+                                           and period not in ('', '0'))
+            # 修复：badge 取对手徽标（原三元优先级错误）
+            away_badge = m.get('leftBadge') or ''
+            home_badge = m.get('rightBadge') or ''
+            badge = home_badge if is_home else away_badge
+            spurs_score = lg if is_home else rg
+            opp_score = rg if is_home else lg
+            found[mid] = {
+                'mid': mid,
+                'season': season_of(day) or season,
+                'match_date': day,
+                'start_time': m.get('startTime') or '',
+                'match_type': str(m.get('matchType') or ''),
+                'match_desc': (m.get('matchDesc') or '').strip(),
+                'stage': meta['stage'],
+                'is_nba_cup': meta['is_nba_cup'],
+                'round': meta['round'],
+                'game_no': meta['game_no'],
+                'opponent': (m.get('rightName') if is_home else m.get('leftName')) or '',
+                'home_away': '主' if is_home else '客',
+                'spurs_score': spurs_score,
+                'opp_score': opp_score,
+                'spurs_win': None if not finished else (1 if spurs_score > opp_score else 0),
+                'badge': badge,
+                'finished': 1 if finished else 0,
+                'has_playback': 1 if str(m.get('ifHasPlayback')) == '1' else 0,
+                'has_highlights': 1 if str(m.get('ifHasHighlights')) == '1' else 0,
+                'is_pay': 1 if str(m.get('isPay')) == '1' else 0,
+            }
+    return found
+
+
+def _fetch_schedule_chunk(season, cs, ce):
+    url = (SCHEDULE_API + '?startTime=%s&endTime=%s&type=2&columnId=100000'
+           '&tid=%s&pageIndex=0&pageSize=200' % (cs, ce, SPURS_ID))
+    try:
+        payload = json.loads(http_get(url))
+    except Exception as exc:
+        return season, cs, ce, None, str(exc)[:80]
+    if payload.get('code') != 0:
+        return season, cs, ce, None, 'code=%s' % payload.get('code')
+    return season, cs, ce, _records_from_schedule_payload(payload, season), None
+
+
+def fetch_schedule(ranges):
+    """返回 {mid: record}，仅马刺场次。各时间段并发请求。"""
+    jobs = [(season, cs, ce)
+            for season, s, e in ranges
+            for cs, ce in _schedule_chunks(s, e)]
+    found = {}
+    ok_by_season = {}
+    if not jobs:
+        return found
+    workers = min(SCHEDULE_WORKERS, len(jobs))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_fetch_schedule_chunk, season, cs, ce)
+                   for season, cs, ce in jobs]
+        for fut in futures:
+            season, cs, ce, rows, err = fut.result()
+            if err:
+                log('  [跳过] 赛程区间 %s~%s 失败：%s' % (cs, ce, err))
+                continue
+            ok_by_season[season] = ok_by_season.get(season, 0) + 1
+            found.update(rows or {})
+    log('  赛程抓取完成：%d 段成功，得到 %d 场（%s）' % (
+        sum(ok_by_season.values()), len(found),
+        '、'.join(s for s, _a, _b in ranges) or '无'))
     return found
 
 
@@ -1942,12 +2035,19 @@ def build_payload(conn):
                 0 if r['game_no'] is None else int(r['game_no']), r['match_desc'] or '']
                for r in mrows]
 
-    # Keep the default day view unchanged, but bundle the locally stored archive too
-    # so client-side search can cross dates without depending on a server or database.
+    # 首屏只带「当前要打开的那场」附近的新闻，其余放到 archive.js，页面画完再加载。
+    # 跨日期搜索仍覆盖全部本地新闻，只是不再挡住第一次渲染。
     nrows = conn.execute("""SELECT url, title, news_date, post_time FROM news
                             ORDER BY news_date DESC, post_time DESC""").fetchall()
-    # 新闻用 [url, title, date, post_time] 紧凑编码；post_time 可能为空（旧数据），页面归入"时间未知"段
-    news = [[r['url'], r['title'], r['news_date'], r['post_time'] or ''] for r in nrows]
+    cutoff = featured_news_cutoff(conn, today, season_now)
+    news, news_archive = [], []
+    for r in nrows:
+        item = [r['url'], r['title'], r['news_date'], r['post_time'] or '']
+        day = r['news_date'] or ''
+        if not day or day >= cutoff:
+            news.append(item)
+        else:
+            news_archive.append(item)
 
     news_total = conn.execute('SELECT COUNT(*) c FROM news').fetchone()['c']
     news_first = conn.execute('SELECT MIN(news_date) d FROM news').fetchone()['d'] or ''
@@ -1971,6 +2071,7 @@ def build_payload(conn):
         'seasons': seasons,
         'matches': matches,
         'news': news,
+        'news_archive': news_archive,
         'playoffs': build_brackets(conn),
         'stage_labels': STAGE_LABEL,
         'stage_order': STAGE_ORDER,
@@ -2032,6 +2133,19 @@ def write_data_js(payload):
     return len(content.encode('utf-8'))
 
 
+def write_archive_js(rows, generated_at):
+    """较早的新闻单独成文件，页面首屏渲染后再加载，避免卡住「正在加载」。"""
+    body = json.dumps(rows or [], ensure_ascii=False, separators=(',', ':'))
+    content = (
+        '/* 马刺新闻雷达 · 较早新闻（由 build_site.py 自动生成，请勿手工编辑）\n'
+        '   生成时间：%s\n'
+        '   首屏不依赖本文件；data.js 画完页面后再加载，供跨日期搜索。*/\n'
+        'window.%s = %s;\n'
+    ) % (generated_at or '', ARCHIVE_JS_GLOBAL, body)
+    atomic_write(ARCHIVE_JS, content)
+    return len(content.encode('utf-8'))
+
+
 def write_html_if_changed():
     """index.html 只在模板变动（或页面缺失）时重写，平时刷新只动 data.js。"""
     with open(TEMPLATE, 'r', encoding='utf-8') as f:
@@ -2053,10 +2167,14 @@ def write_html_if_changed():
 
 
 def render(payload):
-    """写 data.js（每次）+ index.html（仅模板变更时）。"""
+    """写 data.js（每次）+ archive.js（较早新闻）+ index.html（仅模板变更时）。"""
+    archive = payload.pop('news_archive', [])
     js_size = write_data_js(payload)
+    archive_size = write_archive_js(archive, payload.get('generated_at'))
     html_size, html_changed = write_html_if_changed()
-    return {'js_size': js_size, 'html_size': html_size, 'html_changed': html_changed}
+    return {'js_size': js_size, 'archive_size': archive_size,
+            'archive_count': len(archive), 'html_size': html_size,
+            'html_changed': html_changed}
 
 
 # --------------------------------------------------------------------------
@@ -2084,8 +2202,8 @@ def main():
         log('== 1/5 回填旧快照到数据库 ==')
         backfill_from_legacy(conn)
 
-        log('== 2/5 抓取赛程（近 %d 个赛季）==' % args.seasons)
-        ranges = season_ranges(max(1, args.seasons))
+        log('== 2/5 抓取赛程（近 %d 个赛季，已结束且已入库的跳过）==' % args.seasons)
+        ranges = seasons_to_refresh(conn, season_ranges(max(1, args.seasons)))
         # 抓取失败（断网/赛事源改版）不应阻断分类修正与页面重建：降级为"只用库内数据"
         try:
             records = fetch_schedule(ranges)
@@ -2136,8 +2254,10 @@ def main():
             len(payload['seasons']), payload['db']['match_total'],
             payload['db']['replay_total'], payload['db']['highlight_total'],
             len(payload['news'])))
-        log('  已写入 %s（%.1f KB，数据快照 %s）' % (
-            DATA_JS, res['js_size'] / 1024.0, payload['generated_at']))
+        log('  已写入 %s（%.1f KB，首屏新闻 %d 条，数据快照 %s）' % (
+            DATA_JS, res['js_size'] / 1024.0, len(payload['news']), payload['generated_at']))
+        log('  已写入 %s（%.1f KB，较早新闻 %d 条，首屏之后再加载）' % (
+            ARCHIVE_JS, res['archive_size'] / 1024.0, res['archive_count']))
         if res['html_changed']:
             log('  模板有变动，已重写 %s（%.1f KB）' % (OUTPUT, res['html_size'] / 1024.0))
         else:

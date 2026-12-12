@@ -104,12 +104,15 @@ jobs:
           npm ci
           npx astro build
           mkdir -p dist/spurs
-          cp spurs/index.html spurs/data.js dist/spurs/
+          cp spurs/index.html spurs/data.js spurs/archive.js dist/spurs/
           test -s dist/index.html
           test -s dist/spurs/index.html
           test -s dist/spurs/data.js
+          test -s dist/spurs/archive.js
           grep -q '重新开始' dist/index.html
+          grep -q 'prefers-color-scheme: dark' dist/index.html
           grep -q 'referrerpolicy="no-referrer"' dist/spurs/index.html
+          grep -q 'prefers-color-scheme: dark' dist/spurs/index.html
 
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v4
