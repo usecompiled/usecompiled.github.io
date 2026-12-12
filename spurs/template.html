@@ -145,16 +145,20 @@
   .dp-head button {
     background: transparent; border: 1px solid var(--border); color: var(--muted);
     border-radius: 999px; width: 28px; height: 26px; cursor: pointer; font-family: inherit;
-    font-size: 13px; line-height: 1;
+    font-size: 13px; line-height: 1; padding: 0; min-width: 0;
   }
   .dp-head button:hover { color: var(--text); background: var(--card2); }
-  .dp-week, .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-  .dp-week span { text-align: center; font-size: 11px; color: #8a8176; padding-bottom: 4px; }
-  .dp-day {
-    position: relative; min-height: 38px; border-radius: 8px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-size: 12px; border: 1px solid transparent; background: transparent;
-    font-family: inherit; padding: 0;
+  .dp-week, .dp-grid {
+    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%;
+  }
+  .dp-week span { text-align: center; font-size: 11px; color: #8a8176; padding-bottom: 4px; min-width: 0; }
+  /* 日期格在顶栏 .tb-right 里面，必须压过 .tb-right button 的胶囊内边距，否则会比星期宽并冲出浮层 */
+  .date-pop .dp-day {
+    position: relative; width: 100%; min-width: 0; min-height: 36px; height: auto;
+    border-radius: 8px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-size: 12px; line-height: 1.1; border: 1px solid transparent; background: transparent;
+    font-family: inherit; padding: 0; box-shadow: none;
   }
   .dp-day.nogame { color: #8a8176; cursor: pointer; }
   .dp-day.nogame:hover { background: #f7f1e6; border-color: var(--border); color: var(--text); }
@@ -441,7 +445,7 @@
       top: 72px; max-width: 340px; margin: 0 auto;
       max-height: 70vh; overflow-y: auto;
     }
-    .dp-day { min-height: 34px; font-size: 11px; }
+    .date-pop .dp-day { min-height: 32px; font-size: 11px; }
     .br-round { padding: 12px 13px; }
     .br-round-name { font-size: 13px; }
     .news-item a { font-size: 15px; }
