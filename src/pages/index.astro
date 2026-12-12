@@ -142,4 +142,45 @@ const year = new Date().getFullYear();
     display: inline-block;
     padding-top: 1rem;
   }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --muted: #c4b8aa;
+      --paper: #141210;
+      --line: #3a342c;
+      --accent: #e08a62;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at top left, rgba(224, 138, 98, 0.16), transparent 28rem),
+        var(--paper);
+      color: #f4f0e6;
+    }
+
+    a {
+      color: #161310;
+      background: #f4f0e6;
+      border-color: #f4f0e6;
+    }
+
+    a:hover {
+      color: #161310;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    a.ghost {
+      color: #f4f0e6;
+      background: transparent;
+      border-color: var(--line);
+    }
+
+    a.ghost:hover {
+      color: #161310;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+  }
 </style>

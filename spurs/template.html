@@ -7,7 +7,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <style>
   :root {
-    color-scheme: light;
+    color-scheme: light dark;
     --bg: #f4f0e6;
     --card: #fffdf8;
     --card2: #f7f1e6;
@@ -445,6 +445,59 @@
     .br-round { padding: 12px 13px; }
     .br-round-name { font-size: 13px; }
     .news-item a { font-size: 15px; }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #141210;
+      --card: #221e1a;
+      --card2: #2c2722;
+      --border: #3d362f;
+      --text: #f6f1e8;
+      --muted: #b3a89c;
+      --accent: #e08a62;
+      --highlight: #e08a62;
+      --win: #7dcea0;
+      --lose: #f0a39a;
+      --pending: #e08a62;
+      --ink: #f6f1e8;
+      --paper: #141210;
+    }
+    body {
+      background:
+        radial-gradient(circle at top left, rgba(224, 138, 98, 0.14), transparent 28rem),
+        var(--bg);
+    }
+    header { background: rgba(20, 18, 16, 0.92); }
+    .chip.on em { color: #141210; }
+    .snap .age, .tb-sub .sep2, .dp-week span, .dp-day.nogame, .dp-tip,
+    .mc-nolink, .panel-src, .inj-timeline-source, .panel-det > summary,
+    .inj-desc .ret, .inj-desc .inj-since, .inj-empty .inj-fold, .ng-hint, footer {
+      color: var(--muted);
+    }
+    .dp-day.nogame:hover { background: #2c2722; border-color: var(--border); }
+    .dp-day.has { background: #2a231c; border-color: #5a4638; }
+    .dp-day.has:hover { background: #3a2e26; border-color: #8a624c; }
+    .dp-day.sel { background: #3a2e26; }
+    .tag { background: rgba(34, 30, 26, 0.92); }
+    .tag.cup { border-color: #6b4334; background: #3a261c; color: #f0c2ae; }
+    .tag.po { border-color: #4a3d66; background: #2a2438; color: #d2c4f0; }
+    .vid-btn.hl { border-color: #2f5a40; background: #1a2b22; color: #8ee0aa; }
+    .vid-btn.hl:hover { background: #234232; border-color: #8ee0aa; color: #c8f0d4; }
+    .vid-btn .pay { background: #3a261c; color: #f0c2ae; border-color: #6b4334; }
+    .br-summary { background: #3a261c; border-color: #6b4334; color: var(--text); }
+    .br-round::before { background: #6b4334; }
+    .gm { background: #2c2722; }
+    .gm.win { border-color: #2f5a40; background: #1a2b22; color: #8ee0aa; }
+    .gm.lose { border-color: #6b4334; background: #3a261c; color: #f0a39a; }
+    .snap.stale { color: #e2c07a; }
+    .news-item:hover { background: #2a2622; border-color: #5a5046; }
+    .panel-note.warn { color: #e2c07a; }
+    .inj-tag { background: #3a261c; color: #f0a39a; border-color: #6b4334; }
+    .inj-tag.dtd { background: #3a3220; color: #e2c07a; border-color: #6b5a32; }
+    .ng-window, .ng-empty { background: rgba(34, 30, 26, 0.7); }
+    .date-pop, .match-card, .panel { box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
   }
 </style>
 </head>
@@ -1085,12 +1138,42 @@
     return 'after';
   }
   // 每条新闻的归属场次：按开球时间从早到晚逐场认领，先被认领的不再改判（= 归属更早的那一场）
+  // 新闻按发布时间排好后，每场只扫自己的时间窗，避免「场次 × 全部新闻」把首屏卡住。
   var NEWS_OWNER = {}, NEWS_OWNER_KEY = '';
+  var newsTimeIndex = null;
+  function lowerBoundTime(arr, t) {
+    var lo = 0, hi = arr.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (arr[mid].t < t) { lo = mid + 1; } else { hi = mid; }
+    }
+    return lo;
+  }
+  function upperBoundTime(arr, t) {
+    var lo = 0, hi = arr.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (arr[mid].t <= t) { lo = mid + 1; } else { hi = mid; }
+    }
+    return lo;
+  }
+  function timedNews() {
+    if (newsTimeIndex && newsTimeIndex.n === newsAll.length) { return newsTimeIndex.rows; }
+    var rows = [];
+    for (var i = 0; i < newsAll.length; i++) {
+      var t = postTs(newsAll[i]);
+      if (!isNaN(t)) { rows.push({ t: t, it: newsAll[i] }); }
+    }
+    rows.sort(function (a, b) { return a.t - b.t; });
+    newsTimeIndex = { n: newsAll.length, rows: rows };
+    return rows;
+  }
   function newsOwnerMap() {
-    var key = [state.season, NEWS_WINDOW_HOURS, MATCH_DURATION_MIN].join('|');
+    var key = [state.season, NEWS_WINDOW_HOURS, MATCH_DURATION_MIN, newsAll.length].join('|');
     if (NEWS_OWNER_KEY === key) { return NEWS_OWNER; }
     NEWS_OWNER = {};
     NEWS_OWNER_KEY = key;
+    var timed = timedNews();
     var games = matches.filter(function (m) { return m.season === state.season; });
     games.sort(function (a, b) {
       var x = tsOf(a.start_time), y = tsOf(b.start_time);
@@ -1100,14 +1183,33 @@
     }).forEach(function (g) {
       var win = newsWindow(g);
       if (!win) { return; }
-      newsAll.forEach(function (it) {
-        if (Object.prototype.hasOwnProperty.call(NEWS_OWNER, it.url)) { return; }
-        var post = postTs(it);
-        if (isNaN(post)) { return; }
-        if (post >= win.pre && post <= win.after) { NEWS_OWNER[it.url] = g.mid; }
-      });
+      var from = lowerBoundTime(timed, win.pre);
+      var to = upperBoundTime(timed, win.after);
+      for (var i = from; i < to; i++) {
+        var it = timed[i].it;
+        if (Object.prototype.hasOwnProperty.call(NEWS_OWNER, it.url)) { continue; }
+        NEWS_OWNER[it.url] = g.mid;
+      }
     });
     return NEWS_OWNER;
+  }
+  function absorbNews(rows) {
+    if (!rows || !rows.length) { return 0; }
+    var seen = Object.create(null);
+    for (var i = 0; i < newsAll.length; i++) { seen[newsAll[i].url] = 1; }
+    var added = 0;
+    for (var j = 0; j < rows.length; j++) {
+      var a = rows[j];
+      if (!a || !a[0] || seen[a[0]]) { continue; }
+      seen[a[0]] = 1;
+      newsAll.push({ url: a[0], title: a[1], date: a[2], post_time: a[3] || '' });
+      added++;
+    }
+    if (!added) { return 0; }
+    newsTimeIndex = null;
+    NEWS_OWNER_KEY = '';
+    if (state.date) { apply(state.date); }
+    return added;
   }
   function newsKeywords(game) {
     var keywords = ['马刺', '文班亚马'];
@@ -1571,7 +1673,17 @@
     injuries: injuries, injuryMeta: injuryMeta, newsAll: newsAll
   };
 
-  init();
+    init();
+
+    // 较早的新闻不进首屏文件。页面先画出来，再在后台补上，补完刷新当前这一屏的新闻。
+    var arch = document.createElement('script');
+    arch.src = 'archive.js';
+    arch.async = true;
+    arch.onload = function () {
+      absorbNews(window.__SPURS_NEWS_ARCHIVE__ || []);
+      window.__SPURS_NEWS_ARCHIVE__ = null;
+    };
+    document.body.appendChild(arch);
 })();
 </script>
 </body>
