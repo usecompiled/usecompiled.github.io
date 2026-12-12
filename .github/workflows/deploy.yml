@@ -40,6 +40,59 @@ jobs:
           python -c "from datetime import datetime, timedelta; import sys; off = datetime.now().astimezone().utcoffset() or timedelta(0); sys.exit('builder timezone is %s, need +8' % off) if off != timedelta(hours=8) else None"
           python build_site.py --migrate-bj-timestamps
 
+      - name: Save the database for the next run
+        env:
+          TZ: Asia/Shanghai
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -c "from datetime import datetime, timedelta; import sys; off = datetime.now().astimezone().utcoffset() or timedelta(0); sys.exit('builder timezone is %s, need +8' % off) if off != timedelta(hours=8) else None"
+
+          # The build can sit on the triggering commit for a long time. Commit
+          # the scrape on top of the master tip, and if that tip moved again,
+          # scrape once more into the newer database instead of dropping this run.
+          base_blob=$(git rev-parse "HEAD:spurs/data/spurs.db")
+          scraped=$(mktemp)
+          cp spurs/data/spurs.db "$scraped"
+          git fetch origin master
+          git checkout -f -B master origin/master
+
+          apply_scrape() {
+            upstream_blob=$(git rev-parse "HEAD:spurs/data/spurs.db")
+            if [ "$upstream_blob" = "$base_blob" ]; then
+              cp "$scraped" spurs/data/spurs.db
+              echo "Database history matches this scrape; keeping it."
+            else
+              echo "origin/master has a newer database; scraping again on top of it."
+              python spurs/build_site.py --migrate-bj-timestamps
+              base_blob=$upstream_blob
+              cp spurs/data/spurs.db "$scraped"
+            fi
+          }
+          apply_scrape
+
+          for attempt in 1 2 3; do
+            git add -- spurs/data/spurs.db
+            if git diff --cached --quiet; then
+              echo "Spurs database unchanged."
+              exit 0
+            fi
+            git commit -m "Update the Spurs news database."
+            if git push origin HEAD:master; then
+              echo "Pushed the Spurs database."
+              exit 0
+            fi
+            echo "Push rejected (attempt ${attempt}); integrating the latest master."
+            git reset --hard HEAD~1
+            git fetch origin master
+            git checkout -f -B master origin/master
+            apply_scrape
+          done
+          echo "Failed to push spurs/data/spurs.db."
+          exit 1
+
       - name: Assemble the Pages site
         run: |
           mkdir -p _site
@@ -51,19 +104,6 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
-
-      - name: Save the database for the next run
-        continue-on-error: true
-        run: |
-          git add -- spurs/data/spurs.db
-          if git diff --cached --quiet; then
-            echo "Spurs database unchanged."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update the Spurs news database."
-          git push
 
   deploy:
     needs: build
