@@ -110,9 +110,9 @@ jobs:
           test -s dist/spurs/data.js
           test -s dist/spurs/archive.js
           grep -q '重新开始' dist/index.html
-          grep -q 'prefers-color-scheme: dark' dist/index.html
+          grep -Eq 'prefers-color-scheme:[[:space:]]*dark' dist/index.html
           grep -q 'referrerpolicy="no-referrer"' dist/spurs/index.html
-          grep -q 'prefers-color-scheme: dark' dist/spurs/index.html
+          grep -Eq 'prefers-color-scheme:[[:space:]]*dark' dist/spurs/index.html
 
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v4
