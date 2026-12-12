@@ -1379,12 +1379,13 @@ def migrate_legacy_timestamps(conn):
 
     只在显式传 --migrate-bj-timestamps 时执行（不静默改历史数据）：
     - 涉及 injuries.fetched_at（页面"伤病更新时间"）、news.first_seen / last_seen（新闻入库时间戳）；
-    - 不动 injury_snapshot：它的 snap_date / fetched_at 自 v3.6 起就用北京时间写入；
+    - 不改写 injury_snapshot 的原始北京时间；本机已是东八区时，顺手收回 UTC 缓存命中多加的 8 小时；
     - meta 记 migrated_bj_v1，重复执行直接跳过，避免二次偏移；
     - 换算量 = 北京时间偏移(+8) − 本机偏移，本机本来就是东八区时为 0，等于什么都不做。
     """
     if meta_get(conn, 'migrated_bj_v1') == 'done':
         log('  [时区迁移] meta 标记为已完成，跳过。')
+        repair_utc_shifted_snapshots(conn)
         return
     local_off = datetime.now().astimezone().utcoffset() or timedelta(0)
     delta = timedelta(hours=8) - local_off
@@ -1392,6 +1393,7 @@ def migrate_legacy_timestamps(conn):
         meta_set(conn, 'migrated_bj_v1', 'done')
         conn.commit()
         log('  [时区迁移] 本机偏移 %s，与北京时间一致，历史时间戳无需换算。' % local_off)
+        repair_utc_shifted_snapshots(conn)
         return
     n_inj = n_news = 0
     for r in conn.execute('SELECT rowid AS rid, fetched_at FROM injuries'):
@@ -1415,6 +1417,65 @@ def migrate_legacy_timestamps(conn):
     conn.commit()
     log('  [时区迁移] 已把 %d 条伤病抓取时间、%d 条新闻入库时间换算为北京时间（本机偏移 %s，换算量 %s）。'
         % (n_inj, n_news, local_off, delta))
+
+
+def repair_utc_shifted_snapshots(conn):
+    """把缓存命中时多加的 8 小时从伤病快照里收回来。
+
+    injuries.fetched_at 已是北京时间。UTC 运行器上 local_to_bj 会再加 8 小时，
+    于是同一次抓取被写成次日（或同日下午）的快照。只处理与某条 fetched_at
+    精确相差 8 小时、且秒数为 00 的行：正确抓取日已有该球员则删除错日副本，
+    否则把 snap_date 和 fetched_at 减回 8 小时。只做一次。
+    """
+    if meta_get(conn, 'repair_utc_shift_v1') == 'done':
+        log('  [快照校正] 已完成过，跳过。')
+        return 0, 0
+    if meta_get(conn, 'migrated_bj_v1') != 'done':
+        log('  [快照校正] 尚未确认时间戳是北京时间，跳过。')
+        return 0, 0
+    sources, seen = [], set()
+    for r in conn.execute('SELECT fetched_at FROM injuries'):
+        dt = parse_stamp(r['fetched_at'])
+        if dt is None:
+            continue
+        dt = dt.replace(second=0, microsecond=0)
+        if dt not in seen:
+            seen.add(dt)
+            sources.append(dt)
+    deleted = moved = 0
+    for src in sources:
+        shifted = src + timedelta(hours=8)
+        minute = shifted.strftime('%Y-%m-%d %H:%M')
+        new_day = src.strftime('%Y-%m-%d')
+        new_stamp = src.strftime('%Y-%m-%d %H:%M:%S')
+        rows = conn.execute(
+            'SELECT rowid AS rid, snap_date, team, player_en, fetched_at '
+            'FROM injury_snapshot WHERE snap_date=? AND fetched_at LIKE ?',
+            (shifted.strftime('%Y-%m-%d'), minute + ':%')).fetchall()
+        for row in rows:
+            stamp = row['fetched_at'] or ''
+            if len(stamp) < 19 or stamp[17:19] != '00' or not stamp.startswith(minute):
+                continue
+            if new_day == row['snap_date']:
+                conn.execute('UPDATE injury_snapshot SET fetched_at=? WHERE rowid=?',
+                             (new_stamp, row['rid']))
+                moved += 1
+                continue
+            exists = conn.execute(
+                'SELECT 1 FROM injury_snapshot WHERE snap_date=? AND team=? AND player_en=?',
+                (new_day, row['team'], row['player_en'])).fetchone()
+            if exists:
+                conn.execute('DELETE FROM injury_snapshot WHERE rowid=?', (row['rid'],))
+                deleted += 1
+            else:
+                conn.execute(
+                    'UPDATE injury_snapshot SET snap_date=?, fetched_at=? WHERE rowid=?',
+                    (new_day, new_stamp, row['rid']))
+                moved += 1
+    meta_set(conn, 'repair_utc_shift_v1', 'done')
+    conn.commit()
+    log('  [快照校正] 挪回 %d 条，删除错日副本 %d 条。' % (moved, deleted))
+    return moved, deleted
 
 
 def record_injury_snapshot(conn, blocks, event_id='', fetched_at=None, snap_date=None):
