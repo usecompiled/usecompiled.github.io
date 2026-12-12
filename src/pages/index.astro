@@ -1,5 +1,7 @@
 ---
-const year = new Date().getFullYear();
+// 页脚年份按北京时间（固定 UTC+8），不读构建机时区。
+// GitHub Actions 默认是 UTC；若用 getFullYear()，北京时间 1 月 1 日凌晨仍会写成上一年。
+const year = new Date(Date.now() + 8 * 60 * 60 * 1000).getUTCFullYear();
 ---
 
 <!doctype html>
