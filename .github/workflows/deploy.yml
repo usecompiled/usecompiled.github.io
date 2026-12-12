@@ -32,7 +32,13 @@ jobs:
 
       - name: Refresh the Site radar
         working-directory: site
-        run: python build_site.py
+        env:
+          # injuries.fetched_at is already Beijing time. On UTC, a cache hit
+          # adds eight hours unless this zone is set before the one-time marker.
+          TZ: Asia/Shanghai
+        run: |
+          python -c "from datetime import datetime, timedelta; import sys; off = datetime.now().astimezone().utcoffset() or timedelta(0); sys.exit('builder timezone is %s, need +8' % off) if off != timedelta(hours=8) else None"
+          python build_site.py --migrate-bj-timestamps
 
       - name: Assemble the Pages site
         run: |
