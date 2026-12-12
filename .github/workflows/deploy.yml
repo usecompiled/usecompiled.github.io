@@ -3,10 +3,13 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [master]
+  schedule:
+    # Every 4 hours. The page calls a snapshot stale after 6 hours.
+    - cron: '15 */4 * * *'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -17,13 +20,44 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Install, build, and upload
-        uses: withastro/action@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: 22
+          python-version: '3.12'
+
+      - name: Refresh the Spurs radar
+        working-directory: spurs
+        run: python build_site.py
+
+      - name: Assemble the Pages site
+        run: |
+          mkdir -p _site
+          cp spurs/index.html spurs/data.js _site/
+          test -s _site/index.html
+          test -s _site/data.js
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Save the database for the next run
+        continue-on-error: true
+        run: |
+          git add -- spurs/data/spurs.db
+          if git diff --cached --quiet; then
+            echo "Spurs database unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the Spurs news database."
+          git push
 
   deploy:
     needs: build

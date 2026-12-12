@@ -17,11 +17,16 @@
 本地数据：
   - data/spurs.db  SQLite：news(以 url 唯一) + matches(以 mid 唯一) + meta
   - 新闻只增不删：直播吧仅开放约 10 天窗口，脚本每次抓到的新链接做 upsert，旧记录永久保留。
+
+GitHub Actions 在默认分支上定时运行本脚本，把生成的 index.html 和 data.js
+部署到 GitHub Pages，并把更新后的 data/spurs.db 提交回仓库供下次增量使用。
 """
 import argparse
+import http.client
 import json
 import os
 import re
+import socket
 import sqlite3
 import ssl
 import sys
@@ -30,6 +35,7 @@ import unicodedata
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
@@ -226,6 +232,68 @@ def _ssl_context():
     return ctx
 
 
+def _prefer_ipv4_retry(exc):
+    """True when the failure is an unreachable IPv6 route, not an HTTP or TLS error."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    reason = getattr(exc, 'reason', exc)
+    err_no = getattr(reason, 'errno', None)
+    # ENETUNREACH, ENETDOWN, EHOSTUNREACH. Windows WSAENETUNREACH is 10051.
+    if err_no in (100, 101, 113, 10050, 10051, 10065):
+        return True
+    text = str(reason).lower()
+    return 'unreachable' in text or 'network is unreachable' in text
+
+
+def _https_get_ipv4(req, timeout):
+    """Retry one HTTPS GET using an IPv4 address. Thread-safe: no process-wide socket patch."""
+    parsed = urlsplit(req.full_url)
+    if parsed.scheme != 'https' or not parsed.hostname:
+        raise urllib.error.URLError('IPv4 fallback only supports https URLs')
+    port = parsed.port or 443
+    path = parsed.path or '/'
+    if parsed.query:
+        path += '?' + parsed.query
+    infos = socket.getaddrinfo(parsed.hostname, port, socket.AF_INET, socket.SOCK_STREAM)
+    if not infos:
+        raise urllib.error.URLError('no IPv4 address for %s' % parsed.hostname)
+    headers = {key: value for key, value in req.header_items()}
+    last = None
+    for family, socktype, proto, _, sockaddr in infos:
+        sock = socket.socket(family, socktype, proto)
+        conn = None
+        try:
+            sock.settimeout(timeout)
+            sock.connect(sockaddr)
+            ctx = _ssl_context()
+            conn = http.client.HTTPSConnection(
+                parsed.hostname, port, timeout=timeout, context=ctx)
+            conn.sock = ctx.wrap_socket(sock, server_hostname=parsed.hostname)
+            conn.request(req.get_method(), path, headers=headers)
+            resp = conn.getresponse()
+            body = resp.read()
+            status = resp.status
+            reason = resp.reason
+            resp_headers = resp.headers
+            if status >= 400:
+                raise urllib.error.HTTPError(
+                    req.full_url, status, reason, resp_headers, None)
+            return body.decode('utf-8', 'ignore')
+        except urllib.error.HTTPError:
+            raise
+        except Exception as exc:
+            last = exc
+        finally:
+            if conn is not None:
+                conn.close()
+            else:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+    raise urllib.error.URLError(last)
+
+
 def http_get(url, referer=REFERER, timeout=25):
     """带 UA/Referer 的 GET，默认启用系统根证书校验（不再默认关闭 TLS 校验）。"""
     headers = {'User-Agent': UA, 'Accept': '*/*', 'Accept-Language': 'zh-CN,zh;q=0.9'}
@@ -238,6 +306,15 @@ def http_get(url, referer=REFERER, timeout=25):
     except ssl.SSLError as exc:
         raise RuntimeError(
             'TLS 证书校验失败：%s\n如确认是本机根证书缺失，可加 --insecure 参数临时跳过校验。' % exc)
+    except urllib.error.URLError as exc:
+        if not _prefer_ipv4_retry(exc):
+            raise
+        log('  [网络] %s 的 IPv6 不可达，改用 IPv4。' % urlsplit(url).hostname)
+        try:
+            return _https_get_ipv4(req, timeout)
+        except ssl.SSLError as exc:
+            raise RuntimeError(
+                'TLS 证书校验失败：%s\n如确认是本机根证书缺失，可加 --insecure 参数临时跳过校验。' % exc)
 
 
 # --------------------------------------------------------------------------
