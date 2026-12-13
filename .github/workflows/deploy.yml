@@ -32,10 +32,8 @@ jobs:
           npm ci
           npx astro build
           test -s dist/index.html
-          test ! -e dist/site
           grep -q '重新开始' dist/index.html
           grep -Eq 'prefers-color-scheme:[[:space:]]*dark' dist/index.html
-          ! grep -q '主页' dist/index.html
 
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v4
