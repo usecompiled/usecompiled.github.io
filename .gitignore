@@ -2,3 +2,5 @@ node_modules
 dist
 .astro
 _site
+/spurs-news-radar/
+/spurs-news-radar-local.zip
