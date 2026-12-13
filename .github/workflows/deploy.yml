@@ -56,33 +56,45 @@ jobs:
           # scrape once more into the newer database instead of dropping this run.
           base_blob=$(git rev-parse "HEAD:site/data/site.db")
           scraped=$(mktemp)
+          data_js=$(mktemp)
+          archive_js=$(mktemp)
           cp site/data/site.db "$scraped"
+          cp site/data.js "$data_js"
+          cp site/archive.js "$archive_js"
           git fetch origin master
           git checkout -f -B master origin/master
 
+          restore_published_data() {
+            cp "$scraped" site/data/site.db
+            cp "$data_js" site/data.js
+            cp "$archive_js" site/archive.js
+          }
           apply_scrape() {
             upstream_blob=$(git rev-parse "HEAD:site/data/site.db")
             if [ "$upstream_blob" = "$base_blob" ]; then
-              cp "$scraped" site/data/site.db
+              restore_published_data
               echo "Database history matches this scrape; keeping it."
             else
               echo "origin/master has a newer database; scraping again on top of it."
               python site/build_site.py --migrate-bj-timestamps
               base_blob=$upstream_blob
               cp site/data/site.db "$scraped"
+              cp site/data.js "$data_js"
+              cp site/archive.js "$archive_js"
             fi
           }
           apply_scrape
 
           for attempt in 1 2 3; do
             git add -- site/data/site.db
+            git add -f -- site/data.js site/archive.js
             if git diff --cached --quiet; then
-              echo "Site database unchanged."
+              echo "Site data unchanged."
               exit 0
             fi
-            git commit -m "Update the Site news database."
+            git commit -m "Update the Site radar data."
             if git push origin HEAD:master; then
-              echo "Pushed the Site database."
+              echo "Pushed the Site radar data."
               exit 0
             fi
             echo "Push rejected (attempt ${attempt}); integrating the latest master."
@@ -94,13 +106,17 @@ jobs:
           echo "Failed to push site/data/site.db."
           exit 1
 
+      # The live page reads data.js from the repository. A scheduled run
+      # only commits that data, and does not rebuild or redeploy the site.
       - name: Set up Node
+        if: github.event_name != 'schedule'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: Assemble the Pages site
+        if: github.event_name != 'schedule'
         env:
           TZ: Asia/Shanghai
         run: |
@@ -118,12 +134,14 @@ jobs:
           grep -Eq 'prefers-color-scheme:[[:space:]]*dark' dist/site/index.html
 
       - name: Upload the Pages artifact
+        if: github.event_name != 'schedule'
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist
 
   deploy:
     needs: build
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
