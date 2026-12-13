@@ -578,7 +578,18 @@
   <span class="row">数据来源：直播吧 NBA 资讯 · 腾讯体育马刺赛程与回放（matchUnion / matchVideoAll）</span>
 </footer>
 
-<script src="data.js"></script>
+<script>
+function __spursDataUrl(name) {
+  var host = location.hostname;
+  var local = location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || host === '';
+  window.__SPURS_LOCAL_DATA__ = local;
+  if (local) return name;
+  // 已发布的页面只读仓库里的数据文件。定时任务提交 data.js 后即可生效，不必重新发布界面。
+  // 五分钟换一次地址：同一次打开和刷新能用浏览器缓存，数据提交后最多再等这一小段时间。
+  return 'https://raw.githubusercontent.com/usecompiled/usecompiled.github.io/master/spurs/' + name + '?t=' + Math.floor(Date.now() / 300000);
+}
+document.write('<script src="' + __spursDataUrl('data.js') + '"><\/script>');
+</script>
 <script>
 (function () {
   'use strict';
@@ -1537,7 +1548,9 @@
     if (box) {
       box.title = '数据快照时间：' + (stamp || '未知') +
         (dbInfo.news_last ? '\n最新新闻：' + dbInfo.news_last : '') +
-        '\n双击 start.bat 或运行 build_site.py 可增量刷新（刷新后重写同目录下的 data.js）';
+        (window.__SPURS_LOCAL_DATA__
+          ? '\n双击 start.bat 或运行 build_site.py 可增量刷新（刷新后重写同目录下的 data.js）'
+          : '\n页面直接读取仓库里的 spurs/data.js，数据更新不必重新发布界面');
     }
     var sel = document.getElementById('seasonSelect');
     if (!seasons.length) {
@@ -1545,8 +1558,10 @@
       document.getElementById('matchCard').innerHTML = '<div class="match-empty">' +
         (DATA_LOADED
           ? '数据库里还没有比赛数据，请双击 start.bat（或运行 build_site.py）抓取一次，刷新后会生成 data.js。'
-          : '未加载到数据文件 data.js。<br>请确认 data.js 与本页面放在同一文件夹，' +
-            '或双击 start.bat 重新生成数据（页面与 data.js 需在同一目录）。') +
+          : (window.__SPURS_LOCAL_DATA__
+            ? '未加载到数据文件 data.js。<br>请确认 data.js 与本页面放在同一文件夹，' +
+              '或双击 start.bat 重新生成数据（页面与 data.js 需在同一目录）。'
+            : '没有读到仓库里的 spurs/data.js。<br>已发布的页面直接读取这份数据，不随界面重新发布。')) +
         '</div>';
       document.getElementById('stageChips').innerHTML = '';
       syncFilterBtn();
@@ -1680,7 +1695,7 @@
 
     // 较早的新闻不进首屏文件。页面先画出来，再在后台补上，补完刷新当前这一屏的新闻。
     var arch = document.createElement('script');
-    arch.src = 'archive.js';
+    arch.src = __spursDataUrl('archive.js');
     arch.async = true;
     arch.onload = function () {
       absorbNews(window.__SPURS_NEWS_ARCHIVE__ || []);

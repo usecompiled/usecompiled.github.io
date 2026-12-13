@@ -56,33 +56,45 @@ jobs:
           # scrape once more into the newer database instead of dropping this run.
           base_blob=$(git rev-parse "HEAD:spurs/data/spurs.db")
           scraped=$(mktemp)
+          data_js=$(mktemp)
+          archive_js=$(mktemp)
           cp spurs/data/spurs.db "$scraped"
+          cp spurs/data.js "$data_js"
+          cp spurs/archive.js "$archive_js"
           git fetch origin master
           git checkout -f -B master origin/master
 
+          restore_published_data() {
+            cp "$scraped" spurs/data/spurs.db
+            cp "$data_js" spurs/data.js
+            cp "$archive_js" spurs/archive.js
+          }
           apply_scrape() {
             upstream_blob=$(git rev-parse "HEAD:spurs/data/spurs.db")
             if [ "$upstream_blob" = "$base_blob" ]; then
-              cp "$scraped" spurs/data/spurs.db
+              restore_published_data
               echo "Database history matches this scrape; keeping it."
             else
               echo "origin/master has a newer database; scraping again on top of it."
               python spurs/build_site.py --migrate-bj-timestamps
               base_blob=$upstream_blob
               cp spurs/data/spurs.db "$scraped"
+              cp spurs/data.js "$data_js"
+              cp spurs/archive.js "$archive_js"
             fi
           }
           apply_scrape
 
           for attempt in 1 2 3; do
             git add -- spurs/data/spurs.db
+            git add -f -- spurs/data.js spurs/archive.js
             if git diff --cached --quiet; then
-              echo "Spurs database unchanged."
+              echo "Spurs data unchanged."
               exit 0
             fi
-            git commit -m "Update the Spurs news database."
+            git commit -m "Update the Spurs radar data."
             if git push origin HEAD:master; then
-              echo "Pushed the Spurs database."
+              echo "Pushed the Spurs radar data."
               exit 0
             fi
             echo "Push rejected (attempt ${attempt}); integrating the latest master."
@@ -94,13 +106,17 @@ jobs:
           echo "Failed to push spurs/data/spurs.db."
           exit 1
 
+      # The live page reads data.js from the repository. A scheduled run
+      # only commits that data, and does not rebuild or redeploy the site.
       - name: Set up Node
+        if: github.event_name != 'schedule'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: Assemble the Pages site
+        if: github.event_name != 'schedule'
         env:
           TZ: Asia/Shanghai
         run: |
@@ -118,12 +134,14 @@ jobs:
           grep -Eq 'prefers-color-scheme:[[:space:]]*dark' dist/spurs/index.html
 
       - name: Upload the Pages artifact
+        if: github.event_name != 'schedule'
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist
 
   deploy:
     needs: build
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
