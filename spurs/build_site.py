@@ -835,10 +835,30 @@ ON CONFLICT(mid) DO UPDATE SET
     badge=excluded.badge, finished=excluded.finished,
     has_playback=excluded.has_playback, has_highlights=excluded.has_highlights,
     is_pay=excluded.is_pay, updated_at=excluded.updated_at
+WHERE matches.season IS NOT excluded.season
+   OR matches.match_date IS NOT excluded.match_date
+   OR matches.start_time IS NOT excluded.start_time
+   OR matches.match_type IS NOT COALESCE(NULLIF(excluded.match_type,''), matches.match_type)
+   OR matches.match_desc IS NOT COALESCE(NULLIF(excluded.match_desc,''), matches.match_desc)
+   OR matches.stage IS NOT COALESCE(NULLIF(excluded.stage,''), matches.stage)
+   OR matches.is_nba_cup IS NOT COALESCE(excluded.is_nba_cup, matches.is_nba_cup)
+   OR matches.round IS NOT COALESCE(excluded.round, matches.round)
+   OR matches.game_no IS NOT COALESCE(excluded.game_no, matches.game_no)
+   OR matches.opponent IS NOT excluded.opponent
+   OR matches.home_away IS NOT excluded.home_away
+   OR matches.spurs_score IS NOT excluded.spurs_score
+   OR matches.opp_score IS NOT excluded.opp_score
+   OR matches.spurs_win IS NOT excluded.spurs_win
+   OR matches.badge IS NOT excluded.badge
+   OR matches.finished IS NOT excluded.finished
+   OR matches.has_playback IS NOT excluded.has_playback
+   OR matches.has_highlights IS NOT excluded.has_highlights
+   OR matches.is_pay IS NOT excluded.is_pay
 """
 
 
 def save_schedule(conn, records):
+    """写入赛程。比分和其余字段都没变时不改 updated_at，数据库文件保持原样。"""
     ts = now_str()
     rows = []
     for rec in records.values():
@@ -946,10 +966,16 @@ ON CONFLICT(url) DO UPDATE SET
     post_time=CASE WHEN IFNULL(excluded.post_time,'')<>'' THEN excluded.post_time
                    ELSE news.post_time END,
     file_name=excluded.file_name, last_seen=excluded.last_seen
+WHERE news.title IS NOT excluded.title
+   OR news.news_date IS NOT excluded.news_date
+   OR news.post_time IS NOT CASE WHEN IFNULL(excluded.post_time,'')<>'' THEN excluded.post_time
+                                 ELSE news.post_time END
+   OR news.file_name IS NOT excluded.file_name
 """
 
 
 def save_news(conn, items, seen_at=None, source='直播吧'):
+    """写入新闻。标题、日期、发布时间都没变时不改 last_seen，数据库文件保持原样。"""
     seen_at = seen_at or now_str()
     before = conn.execute('SELECT COUNT(*) c FROM news').fetchone()['c']
     conn.executemany(UPSERT_NEWS, [{
