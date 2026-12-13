@@ -18,8 +18,8 @@
   - data/spurs.db  SQLite：news(以 url 唯一) + matches(以 mid 唯一) + meta
   - 新闻只增不删：直播吧仅开放约 10 天窗口，脚本每次抓到的新链接做 upsert，旧记录永久保留。
 
-GitHub Actions 在默认分支上定时运行本脚本，把生成的 index.html 和 data.js
-部署到 GitHub Pages，并把更新后的 data/spurs.db 提交回仓库供下次增量使用。
+GitHub Actions 定时运行本脚本，把 data.js、archive.js 和 data/spurs.db 提交回仓库。
+已发布的页面直接读取仓库里的数据文件，因此更新数据不必重新发布界面。
 """
 import argparse
 import http.client
@@ -2133,15 +2133,17 @@ def write_data_js(payload):
     return len(content.encode('utf-8'))
 
 
-def write_archive_js(rows, generated_at):
-    """较早的新闻单独成文件，页面首屏渲染后再加载，避免卡住「正在加载」。"""
+def write_archive_js(rows, _generated_at):
+    """较早的新闻单独成文件，页面首屏渲染后再加载，避免卡住「正在加载」。
+
+    不把生成时间写进文件：新闻没变时字节保持不变，定时提交就不会反复写入这份大文件。
+    """
     body = json.dumps(rows or [], ensure_ascii=False, separators=(',', ':'))
     content = (
         '/* 马刺新闻雷达 · 较早新闻（由 build_site.py 自动生成，请勿手工编辑）\n'
-        '   生成时间：%s\n'
         '   首屏不依赖本文件；data.js 画完页面后再加载，供跨日期搜索。*/\n'
         'window.%s = %s;\n'
-    ) % (generated_at or '', ARCHIVE_JS_GLOBAL, body)
+    ) % (ARCHIVE_JS_GLOBAL, body)
     atomic_write(ARCHIVE_JS, content)
     return len(content.encode('utf-8'))
 
