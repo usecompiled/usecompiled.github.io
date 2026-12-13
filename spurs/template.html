@@ -588,10 +588,64 @@ function __spursDataUrl(name) {
   // 五分钟换一次地址：同一次打开和刷新能用浏览器缓存，数据提交后最多再等这一小段时间。
   return 'https://raw.githubusercontent.com/usecompiled/usecompiled.github.io/master/spurs/' + name + '?t=' + Math.floor(Date.now() / 300000);
 }
-document.write('<script src="' + __spursDataUrl('data.js') + '"><\/script>');
+
+// raw.githubusercontent.com 把 .js 标成 text/plain，并带上
+// X-Content-Type-Options: nosniff 和 Content-Security-Policy: sandbox。
+// 浏览器会拒绝执行这样的 <script src>，window.__SPURS_DATA__ 就不会被赋值。
+// 先取回正文，再用 blob: 以 JavaScript 类型执行。file:// 仍用相对路径的 script 标签，
+// 因为那种地址下 XHR 会被拦截。
+function __spursLoadScript(name, onload, onerror) {
+  var url = __spursDataUrl(name);
+  function fail() { if (onerror) onerror(); }
+  if (window.__SPURS_LOCAL_DATA__) {
+    var localScript = document.createElement('script');
+    localScript.src = url;
+    localScript.async = true;
+    if (onload) localScript.onload = onload;
+    localScript.onerror = fail;
+    document.head.appendChild(localScript);
+    return;
+  }
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', url, true);
+  xhr.onload = function () {
+    if (xhr.status < 200 || xhr.status >= 300) { fail(); return; }
+    var blobUrl = URL.createObjectURL(new Blob([xhr.responseText], { type: 'text/javascript' }));
+    var remoteScript = document.createElement('script');
+    remoteScript.src = blobUrl;
+    function finish(ok) {
+      URL.revokeObjectURL(blobUrl);
+      if (remoteScript.parentNode) remoteScript.parentNode.removeChild(remoteScript);
+      if (ok) {
+        if (onload) onload();
+      } else {
+        fail();
+      }
+    }
+    remoteScript.onload = function () { finish(true); };
+    remoteScript.onerror = function () { finish(false); };
+    document.head.appendChild(remoteScript);
+  };
+  xhr.onerror = fail;
+  xhr.send();
+}
+
+function __spursNoteDataReady() {
+  window.__SPURS_DATA_READY__ = true;
+  if (window.__spursStarted || typeof window.__spursStart !== 'function') return;
+  window.__spursStarted = true;
+  window.__spursStart();
+}
+
+var __spursBootUrl = __spursDataUrl('data.js');
+if (window.__SPURS_LOCAL_DATA__) {
+  document.write('<script src="' + __spursBootUrl + '"><\/script>');
+} else {
+  __spursLoadScript('data.js', __spursNoteDataReady, __spursNoteDataReady);
+}
 </script>
 <script>
-(function () {
+window.__spursStart = function () {
   'use strict';
   var DATA = window.__SPURS_DATA__ || { matches: [], news: [], seasons: [], db: {} };
   var DATA_LOADED = !!window.__SPURS_DATA__;
@@ -1694,15 +1748,15 @@ document.write('<script src="' + __spursDataUrl('data.js') + '"><\/script>');
     init();
 
     // 较早的新闻不进首屏文件。页面先画出来，再在后台补上，补完刷新当前这一屏的新闻。
-    var arch = document.createElement('script');
-    arch.src = __spursDataUrl('archive.js');
-    arch.async = true;
-    arch.onload = function () {
+    __spursLoadScript('archive.js', function () {
       absorbNews(window.__SPURS_NEWS_ARCHIVE__ || []);
       window.__SPURS_NEWS_ARCHIVE__ = null;
-    };
-    document.body.appendChild(arch);
-})();
+    });
+};
+if (window.__SPURS_LOCAL_DATA__ || window.__SPURS_DATA_READY__) {
+  window.__spursStarted = true;
+  window.__spursStart();
+}
 </script>
 </body>
 </html>
