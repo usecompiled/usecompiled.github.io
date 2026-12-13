@@ -4,8 +4,9 @@ on:
   push:
     branches: [master]
   schedule:
-    # Every 4 hours. The page calls a snapshot stale after 6 hours.
-    - cron: '15 */4 * * *'
+    # Every 15 minutes. The page calls a snapshot stale after 6 hours.
+    # GitHub runs this as the user who last changed the cron line.
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
