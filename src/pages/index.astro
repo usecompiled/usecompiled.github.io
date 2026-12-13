@@ -10,7 +10,7 @@ const year = new Date(Date.now() + 8 * 60 * 60 * 1000).getUTCFullYear();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>usecompiled</title>
-    <meta name="description" content="usecompiled 的个人主页。马刺新闻雷达在单独的一页。" />
+    <meta name="description" content="usecompiled 的个人主页。" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="canonical" href="https://usecompiled.github.io/" />
   </head>
@@ -19,11 +19,10 @@ const year = new Date(Date.now() + 8 * 60 * 60 * 1000).getUTCFullYear();
       <p class="kicker">usecompiled.github.io</p>
       <h1>重新开始。</h1>
       <p class="lede">
-        这是用 Astro 重新搭建的主页。以前的文章、归档和分类都已经去掉。马刺新闻雷达单独放在下一页，版式跟这一页用的是同一套纸色衬线风格。
+        这是用 Astro 重新搭建的主页。以前的文章、归档和分类都已经去掉。
       </p>
       <p class="actions">
-        <a href="/spurs/">马刺新闻雷达</a>
-        <a class="ghost" href="https://github.com/usecompiled">GitHub</a>
+        <a href="https://github.com/usecompiled">GitHub</a>
       </p>
     </main>
     <footer>
@@ -118,18 +117,6 @@ const year = new Date(Date.now() + 8 * 60 * 60 * 1000).getUTCFullYear();
     border-color: var(--accent);
   }
 
-  a.ghost {
-    color: var(--ink);
-    background: transparent;
-    border-color: var(--line);
-  }
-
-  a.ghost:hover {
-    color: var(--paper);
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-
   footer {
     width: min(40rem, calc(100% - 2.5rem));
     margin: 0 auto;
@@ -168,18 +155,6 @@ const year = new Date(Date.now() + 8 * 60 * 60 * 1000).getUTCFullYear();
     }
 
     a:hover {
-      color: #161310;
-      background: var(--accent);
-      border-color: var(--accent);
-    }
-
-    a.ghost {
-      color: #f4f0e6;
-      background: transparent;
-      border-color: var(--line);
-    }
-
-    a.ghost:hover {
       color: #161310;
       background: var(--accent);
       border-color: var(--accent);

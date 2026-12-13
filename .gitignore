@@ -2,5 +2,3 @@ node_modules
 dist
 .astro
 _site
-spurs/index.html
-spurs/__pycache__/

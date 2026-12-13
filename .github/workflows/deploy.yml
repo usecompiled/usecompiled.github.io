@@ -3,14 +3,9 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [master]
-  schedule:
-    # Every 15 minutes. The page calls a snapshot stale after 6 hours.
-    # GitHub runs this as the user who last changed the cron line.
-    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
-  contents: write
   pages: write
   id-token: write
 
@@ -26,122 +21,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Refresh the Spurs radar
-        working-directory: spurs
-        env:
-          # injuries.fetched_at is already Beijing time. On UTC, a cache hit
-          # adds eight hours unless this zone is set before the one-time marker.
-          TZ: Asia/Shanghai
-        run: |
-          python -c "from datetime import datetime, timedelta; import sys; off = datetime.now().astimezone().utcoffset() or timedelta(0); sys.exit('builder timezone is %s, need +8' % off) if off != timedelta(hours=8) else None"
-          python build_site.py --migrate-bj-timestamps
-
-      - name: Save the database for the next run
-        env:
-          TZ: Asia/Shanghai
-          GIT_TERMINAL_PROMPT: "0"
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python -c "from datetime import datetime, timedelta; import sys; off = datetime.now().astimezone().utcoffset() or timedelta(0); sys.exit('builder timezone is %s, need +8' % off) if off != timedelta(hours=8) else None"
-
-          # The build can sit on the triggering commit for a long time. Commit
-          # the scrape on top of the master tip, and if that tip moved again,
-          # scrape once more into the newer database instead of dropping this run.
-          base_blob=$(git rev-parse "HEAD:spurs/data/spurs.db")
-          scraped=$(mktemp)
-          data_js=$(mktemp)
-          archive_js=$(mktemp)
-          cp spurs/data/spurs.db "$scraped"
-          cp spurs/data.js "$data_js"
-          cp spurs/archive.js "$archive_js"
-          git fetch origin master
-          git checkout -f -B master origin/master
-
-          restore_published_data() {
-            cp "$scraped" spurs/data/spurs.db
-            cp "$data_js" spurs/data.js
-            cp "$archive_js" spurs/archive.js
-          }
-          apply_scrape() {
-            upstream_blob=$(git rev-parse "HEAD:spurs/data/spurs.db")
-            if [ "$upstream_blob" = "$base_blob" ]; then
-              restore_published_data
-              echo "Database history matches this scrape; keeping it."
-            else
-              echo "origin/master has a newer database; scraping again on top of it."
-              python spurs/build_site.py --migrate-bj-timestamps
-              base_blob=$upstream_blob
-              cp spurs/data/spurs.db "$scraped"
-              cp spurs/data.js "$data_js"
-              cp spurs/archive.js "$archive_js"
-            fi
-          }
-          apply_scrape
-
-          for attempt in 1 2 3; do
-            git add -- spurs/data/spurs.db
-            git add -f -- spurs/data.js spurs/archive.js
-            if git diff --cached --quiet; then
-              echo "Spurs data unchanged."
-              exit 0
-            fi
-            git commit -m "Update the Spurs radar data."
-            if git push origin HEAD:master; then
-              echo "Pushed the Spurs radar data."
-              exit 0
-            fi
-            echo "Push rejected (attempt ${attempt}); integrating the latest master."
-            git reset --hard HEAD~1
-            git fetch origin master
-            git checkout -f -B master origin/master
-            apply_scrape
-          done
-          echo "Failed to push spurs/data/spurs.db."
-          exit 1
-
-      # The live page reads data.js from the repository. A scheduled run
-      # only commits that data, and does not rebuild or redeploy the site.
       - name: Set up Node
-        if: github.event_name != 'schedule'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: Assemble the Pages site
-        if: github.event_name != 'schedule'
-        env:
-          TZ: Asia/Shanghai
         run: |
           npm ci
           npx astro build
-          mkdir -p dist/spurs
-          cp spurs/index.html spurs/data.js spurs/archive.js dist/spurs/
           test -s dist/index.html
-          test -s dist/spurs/index.html
-          test -s dist/spurs/data.js
-          test -s dist/spurs/archive.js
+          test ! -e dist/spurs
           grep -q '重新开始' dist/index.html
           grep -Eq 'prefers-color-scheme:[[:space:]]*dark' dist/index.html
-          grep -q 'referrerpolicy="no-referrer"' dist/spurs/index.html
-          grep -Eq 'prefers-color-scheme:[[:space:]]*dark' dist/spurs/index.html
+          ! grep -q '马刺新闻雷达' dist/index.html
 
       - name: Upload the Pages artifact
-        if: github.event_name != 'schedule'
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist
 
   deploy:
     needs: build
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
